@@ -27,10 +27,10 @@ jobs:
         uses: goreleaser/goreleaser-action@v7
         with:
           distribution: goreleaser
-          # Pinned to v2.15.x for reproducibility. Now using
-          # `homebrew_casks` (supported since v2.10) instead of the
-          # deprecated `brews` section. Safe to upgrade to v2.16+.
-          version: "~> v2.15"
+          # Pinned to v2.20.x for reproducibility. v2.19+ is needed for
+          # `homebrew_casks.hooks.post.install_steps` (Homebrew deprecated
+          # `postflight` and `url verified:`).
+          version: "~> v2.20"
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

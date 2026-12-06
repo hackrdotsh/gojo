@@ -155,16 +155,14 @@ homebrew_casks:
     skip_upload: auto
     binaries:
       - gojo
-    url:
-      verified: github.com/hackrdotsh/gojo/
     dependencies:
       - formula: jj
     # Binary is not signed/notarized — strip quarantine on install.
     hooks:
       post:
-        install: |
-          if OS.mac?
-            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/gojo"]
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/gojo"]
           end
     caveats: "Run `ln -sf $(which gojo) $(brew --prefix)/bin/gj` for the shorter 'gj' alias."
     commit_author:
