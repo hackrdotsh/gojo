@@ -24,7 +24,7 @@ jobs:
         with:
           distribution: goreleaser
           # Pinned to match release.yml.
-          version: "~> v2.15"
+          version: "~> v2.20"
           args: check
 
       - name: Build
