@@ -14,6 +14,10 @@ adheres to [Semantic Versioning][semver].
 
 ## [Unreleased]
 
+### Added
+- Revert mode (`R` in the log): pick a destination and placement (onto, after,
+  or before) to apply the reverse of a commit with `jj revert`.
+
 ## [1.11.0] - 2026-10-14
 
 ### Added
@@ -23,8 +27,6 @@ adheres to [Semantic Versioning][semver].
 - Divergent revision labels and search, with commit IDs to distinguish versions.
 - Editor schemas for gojo configuration and theme TOML files, hosted on gojo.rocks
   with autocomplete, documentation, and validation.
-- Revert mode (`R` in the log): pick a destination and placement (onto, after,
-  or before) to apply the reverse of a commit with `jj revert`.
 
 ### Fixed
 - Abandon targets the exact selected commit; divergent diff previews and selection
@@ -100,7 +102,8 @@ First tagged release.
 - TOML config at `~/.config/gojo/gojo.toml` (or `[tools.gojo]` in jj config).
 - Nix flake (devShell + package), Homebrew formula, and release automation.
 
-[Unreleased]: https://github.com/hackrdotsh/gojo/compare/v1.10.0...HEAD
+[Unreleased]: https://github.com/hackrdotsh/gojo/compare/v1.11.0...HEAD
+[1.11.0]: https://github.com/hackrdotsh/gojo/releases/tag/v1.11.0
 [1.10.0]: https://github.com/hackrdotsh/gojo/releases/tag/v1.10.0
 [1.9.0]: https://github.com/hackrdotsh/gojo/releases/tag/v1.9.0
 [1.8.0]: https://github.com/hackrdotsh/gojo/releases/tag/v1.8.0
