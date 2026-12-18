@@ -8,7 +8,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 
-	"gojo/internal/jj"
+	"gojo/internal/vcs"
 )
 
 // BenchmarkRenderSegs measures the core styled-segment renderer.
@@ -63,7 +63,7 @@ func BenchmarkWrapSegs(b *testing.B) {
 func benchModel() Model {
 	m := Model{width: 120, height: 40, ready: true, focused: true, view: viewLog}
 	for i := 0; i < 50; i++ {
-		m.entries = append(m.entries, jj.LogEntry{
+		m.entries = append(m.entries, vcs.LogEntry{
 			ChangeID:          fmt.Sprintf("kq%06d", i),
 			ChangeIDPrefixLen: 2,
 			CommitID:          fmt.Sprintf("abc%05d", i),
@@ -108,7 +108,7 @@ func BenchmarkViewDiff(b *testing.B) {
 	m.diffSrcRaw = sb.String()
 	m.diffRows = rows
 	m.diffDigits = maxLineDigits(rows)
-	m.diffStatus = []jj.StatusEntry{{Path: "file0.go", Status: jj.StatusModified}}
+	m.diffStatus = []vcs.StatusEntry{{Path: "file0.go", Status: vcs.StatusModified}}
 	m.computeDiffLayout()
 	m.diffChunks = computeDiffChunks(rows, m.diffHeadLen(), nil)
 	m.diffCurChunk, m.diffCurLine = 1, 2

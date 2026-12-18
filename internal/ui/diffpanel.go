@@ -6,7 +6,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 
-	"gojo/internal/jj"
+	"gojo/internal/vcs"
 )
 
 func maxLineDigits(rows []diffRow) int {
@@ -44,20 +44,20 @@ func lineNumText(r diffRow, digits int) string {
 	return " " + padNum(r.oldNum, digits) + " " + padNum(r.newNum, digits) + " "
 }
 
-var statusColors = map[jj.StatusKind]terminalColor{
-	jj.StatusAdded:      colGreen,
-	jj.StatusModified:   colYellow,
-	jj.StatusRemoved:    colRed,
-	jj.StatusConflicted: colMagenta,
+var statusColors = map[vcs.StatusKind]terminalColor{
+	vcs.StatusAdded:      colGreen,
+	vcs.StatusModified:   colYellow,
+	vcs.StatusRemoved:    colRed,
+	vcs.StatusConflicted: colMagenta,
 }
 
-func statusSym(k jj.StatusKind) string {
+func statusSym(k vcs.StatusKind) string {
 	switch k {
-	case jj.StatusAdded:
+	case vcs.StatusAdded:
 		return "A"
-	case jj.StatusModified:
+	case vcs.StatusModified:
 		return "M"
-	case jj.StatusRemoved:
+	case vcs.StatusRemoved:
 		return "D"
 	default:
 		return "C"
@@ -282,7 +282,7 @@ func computeDiffLayoutPure(width, contentH, headLen int, rows []diffRow, raw str
 // the chunk.
 // titleHint is the key-hint suffix on the title bar (e.g.
 // "  (enter/q to close) "), resolved from the configured keymap by callers.
-func renderDiffPanel(width, height int, rev string, revPrefixLen int, loading bool, aiLoading bool, spinnerFrame int, desc string, showDesc bool, rows []diffRow, digits int, status []jj.StatusEntry, rawContent string, scrollY int, cursorBodyRow int, chunkFirst, chunkLast int, collapsed map[string]bool, sv splitView, fileMode bool, fileHead []string, preLayout *diffLayout, hoverRow int, titleHint string) []string {
+func renderDiffPanel(width, height int, rev string, revPrefixLen int, loading bool, aiLoading bool, spinnerFrame int, desc string, showDesc bool, rows []diffRow, digits int, status []vcs.StatusEntry, rawContent string, scrollY int, cursorBodyRow int, chunkFirst, chunkLast int, collapsed map[string]bool, sv splitView, fileMode bool, fileHead []string, preLayout *diffLayout, hoverRow int, titleHint string) []string {
 	// Title bar — description + status + separator + diff scroll together
 	// below it, with the current file header pinned at the top. The revision ID
 	// uses the same two-tone highlighting as the log view: the shortest-unique prefix
@@ -720,7 +720,7 @@ func descHeadLen(desc string) int {
 
 // statusItemCount is the number of status rows rendered (one placeholder row
 // when the list is empty).
-func statusItemCount(status []jj.StatusEntry) int {
+func statusItemCount(status []vcs.StatusEntry) int {
 	if len(status) == 0 {
 		return 1
 	}
@@ -732,7 +732,7 @@ func statusItemCount(status []jj.StatusEntry) int {
 // line — or a spinner row while AI-generating — and a divider), the status
 // block (label, items, divider), and the "changes" label. Must stay in
 // lockstep with diffHeadLine's indexing.
-func diffHeadLineCount(desc string, showDesc, aiLoading bool, status []jj.StatusEntry) int {
+func diffHeadLineCount(desc string, showDesc, aiLoading bool, status []vcs.StatusEntry) int {
 	descLen := 0
 	if showDesc {
 		if aiLoading {
@@ -747,7 +747,7 @@ func diffHeadLineCount(desc string, showDesc, aiLoading bool, status []jj.Status
 // diffHeadLine renders head row i of the diff panel body. Indexed rendering
 // lets the panel build only the visible window of the head — important when
 // the status section lists many changed files.
-func diffHeadLine(width, i int, desc string, showDesc, aiLoading bool, spinnerFrame int, status []jj.StatusEntry) string {
+func diffHeadLine(width, i int, desc string, showDesc, aiLoading bool, spinnerFrame int, status []vcs.StatusEntry) string {
 	divider := func() string {
 		return bgRow(width, colPanel, seg{text: strings.Repeat("─", width), fg: colBorder, bg: colPanel})
 	}

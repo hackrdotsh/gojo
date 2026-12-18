@@ -8,7 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"gojo/internal/jj"
+	"gojo/internal/vcs"
 )
 
 func stickyDiffModel(path string, width, height int) Model {
@@ -20,7 +20,7 @@ func stickyDiffModel(path string, width, height int) Model {
 		}
 	}
 	m := Model{width: width, height: height, ready: true, view: viewLog, diffOpen: true, diffRev: "abc"}
-	m.entries = []jj.LogEntry{{ChangeID: "abc", CommitID: "def"}}
+	m.entries = []vcs.LogEntry{{ChangeID: "abc", CommitID: "def"}}
 	m.diffRows = renderDiff(raw.String())
 	m.diffDigits = maxLineDigits(m.diffRows)
 	m.diffChunks = computeDiffChunks(m.diffRows, m.diffHeadLen(), nil)

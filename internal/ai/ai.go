@@ -1,4 +1,6 @@
-package jj
+// Package ai writes commit messages from diffs with an OpenAI-compatible
+// chat-completions API or the Codex CLI.
+package ai
 
 import (
 	"bytes"
@@ -11,6 +13,23 @@ import (
 	"strings"
 	"time"
 )
+
+// DefaultBaseURL is used when ai_base_url / openrouter_base_url is unset.
+const DefaultBaseURL = "https://openrouter.ai/api/v1"
+
+// DefaultModel is used when ai_model / openrouter_model is unset.
+const DefaultModel = "anthropic/claude-sonnet-4"
+
+// Settings selects and configures the provider. Provider is "api" (also when
+// empty) or "codex". An empty Model uses Codex's own default for codex and
+// DefaultModel for the API.
+type Settings struct {
+	Provider     string
+	APIKey       string
+	BaseURL      string
+	Model        string
+	CommitPrompt string
+}
 
 // aiHTTPClient is shared across AI describe calls so connections are pooled,
 // and carries a timeout so a wedged endpoint can't hang a generation request
@@ -39,48 +58,49 @@ type chatResponse struct {
 	} `json:"choices"`
 }
 
-// AIDescribe generates a commit message for rev's diff using the configured
-// provider. Applying the message remains the caller's responsibility.
-func (r *Runner) AIDescribe(rev string) (string, error) {
-	switch r.cfg.AIProvider {
+// Describe generates a commit message for the diff loadDiff returns, using
+// the configured provider. The settings are validated before the diff loads.
+// Applying the message remains the caller's responsibility.
+func Describe(s Settings, loadDiff func() (string, error)) (string, error) {
+	switch s.Provider {
 	case "", "api":
-		if r.cfg.AIAPIKey == "" {
+		if s.APIKey == "" {
 			return "", errors.New("No AI API key configured. Add ai_api_key or set ai_provider = \"codex\" in ~/.config/gojo/gojo.toml")
 		}
 	case "codex":
 	default:
-		return "", fmt.Errorf("Unknown AI provider %q: use api or codex", r.cfg.AIProvider)
+		return "", fmt.Errorf("Unknown AI provider %q: use api or codex", s.Provider)
 	}
 
-	diffText, err := r.Diff(rev)
+	diffText, err := loadDiff()
 	if err != nil {
 		return "", err
 	}
 	if strings.TrimSpace(diffText) == "" {
 		return "", errors.New("No diff available for this commit")
 	}
-	prompt := r.cfg.CommitPrompt
+	prompt := s.CommitPrompt
 	if prompt == "" {
 		prompt = defaultCommitPrompt
 	}
 	prompt += diffText
 
-	if r.cfg.AIProvider == "codex" {
+	if s.Provider == "codex" {
 		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 		defer cancel()
-		return r.codexDescribe(ctx, prompt)
+		return codexDescribe(ctx, s.Model, prompt)
 	}
-	return r.apiDescribe(prompt)
+	return apiDescribe(s, prompt)
 }
 
-func (r *Runner) apiDescribe(prompt string) (string, error) {
-	baseURL := r.cfg.AIBaseURL
+func apiDescribe(s Settings, prompt string) (string, error) {
+	baseURL := s.BaseURL
 	if baseURL == "" {
-		baseURL = DefaultAIBaseURL
+		baseURL = DefaultBaseURL
 	}
-	model := r.cfg.AIModel
+	model := s.Model
 	if model == "" {
-		model = DefaultAIModel
+		model = DefaultModel
 	}
 	reqBody, err := json.Marshal(chatRequest{
 		Model:     model,
@@ -97,7 +117,7 @@ func (r *Runner) apiDescribe(prompt string) (string, error) {
 		return "", err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+r.cfg.AIAPIKey)
+	req.Header.Set("Authorization", "Bearer "+s.APIKey)
 
 	resp, err := aiHTTPClient.Do(req)
 	if err != nil {

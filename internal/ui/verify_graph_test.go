@@ -8,7 +8,8 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
-	"gojo/internal/jj"
+	"gojo/internal/config"
+	"gojo/internal/vcs"
 )
 
 // Same two-line marker template gojo feeds to `jj log` (see jj.logTemplate).
@@ -35,7 +36,7 @@ func graphPrefixes(raw string) []string {
 
 // gojoPrefixes reconstructs the graph column gojo will render, in render order:
 // for each commit its header prefix, body prefix, then trailing edge lines.
-func gojoPrefixes(entries []jj.LogEntry) []string {
+func gojoPrefixes(entries []vcs.LogEntry) []string {
 	var out []string
 	for _, e := range entries {
 		out = append(out, strings.TrimRight(e.HeaderPrefix, " "))
@@ -72,7 +73,7 @@ func TestVerifyAgainstJJLog(t *testing.T) {
 	if err != nil {
 		t.Fatalf("jj not found: %v", err)
 	}
-	r := jj.NewRunner(jj.Config{JJPath: jjPath, RepoRoot: repo})
+	r := newRepo(config.Config{JJPath: jjPath, RepoRoot: repo})
 
 	revset := os.Getenv("GOJO_TEST_REVSET")
 	cases := []struct {

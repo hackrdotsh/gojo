@@ -21,7 +21,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/ansi/kitty"
 
-	"gojo/internal/jj"
+	"gojo/internal/config"
+	"gojo/internal/vcs"
 )
 
 // Drain finite model commands, including Bubble Tea's private sequence message.
@@ -124,8 +125,8 @@ func TestImageDiffHistoricalSides(t *testing.T) {
 	write("changed image.png", red) // must not leak into the historical preview
 	m := NewModel()
 	m.ready, m.width, m.height = true, 100, 35
-	m.cfg = jj.Config{JJPath: jjPath, RepoRoot: repo}
-	m.runner = jj.NewRunner(m.cfg)
+	m.cfg = config.Config{JJPath: jjPath, RepoRoot: repo}
+	m.runner = newRepo(m.cfg)
 	m.entries, err = m.runner.Log(10)
 	if err != nil {
 		t.Fatal(err)
@@ -176,7 +177,7 @@ func TestImageDiffHistoricalSides(t *testing.T) {
 func TestImageGraphicsLifecycle(t *testing.T) {
 	m := NewModel()
 	m.ready, m.width, m.height = true, 100, 35
-	m.entries = []jj.LogEntry{{ChangeID: "test"}}
+	m.entries = []vcs.LogEntry{{ChangeID: "test"}}
 	m.diffOpen, m.diffIsRevision, m.diffRev = true, true, "test"
 	m.diffImageCommit = "test"
 	pair := &imagePair{before: decodeImage(pngFixture(t, color.NRGBA{R: 255, A: 128})), after: decodeImage(pngFixture(t, color.NRGBA{B: 255, A: 255}))}

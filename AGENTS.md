@@ -15,23 +15,33 @@ main.go                 — entry point: tea.NewProgram(ui.NewModel()); Model.Vi
                           and all-motion mouse events; main also enables mode 2031
                           (CSI ? 2031 h) so dark/light scheme changes are reported
 internal/
+  vcs/
+    vcs.go              — backend-neutral layer the UI talks to: Repo interface
+                          (every VCS operation gojo performs), shared data types
+                          (LogEntry, StatusEntry, Workspace, …), PushOptions,
+                          ErrUnsupported, FindRoot (repo discovery) and ErrNoRepo
+  config/
+    config.go           — gojo's settings: binary lookup, repo-root discovery
+                          via vcs.FindRoot (ErrNoRepo when none; Config still
+                          carries JJPath so the boot prompt can init), minimal
+                          TOML loader (incl. the [keymap] / [tools.gojo.keymap]
+                          section → Config.Keymap, and the top-level `theme`
+                          key → Config.Theme), ConfigDir/ConfigPath/ThemesDir
+                          helpers, SaveTheme (upserts `theme = "<id>"` into
+                          gojo.toml for the picker), AI() → ai.Settings
+  ai/
+    ai.go               — Describe: provider dispatch + OpenAI-compatible
+                          chat-completions client (net/http), fed a diff loader
+    ai_codex.go         — Codex CLI backend: saved login, ephemeral read-only exec,
+                          prompt/diff on stdin, final-message file, 90s timeout
   jj/
-    jj.go               — Runner: runs jj CLI commands, parses log/status output;
+    jj.go               — Runner (implements vcs.Repo): runs jj CLI commands,
+                          parses log/status output;
                           conflict ops: Conflicts (resolve --list),
                           FetchConflictSides (throwaway probe merge tool steals
                           $left/$base/$right, leaves $output empty so jj aborts
                           — the conflict stays intact), Resolve (tool copies the
                           gojo-composed content into $output)
-    config.go           — Config struct, repo-root discovery (ErrNoRepo sentinel
-                          when no .jj dir; Config still carries JJPath so the
-                          boot prompt can init), minimal TOML loader (incl. the
-                          [keymap] / [tools.gojo.keymap] section → Config.Keymap,
-                          and the top-level `theme` key → Config.Theme),
-                          ConfigDir/ConfigPath/ThemesDir helpers, SaveTheme
-                          (upserts `theme = "<id>"` into gojo.toml for the picker)
-    ai.go               — AIDescribe: provider dispatch + OpenAI-compatible chat-completions client (net/http)
-    ai_codex.go         — Codex CLI backend: saved login, ephemeral read-only exec,
-                          prompt/diff on stdin, final-message file, 90s timeout
   ui/
     model.go            — Bubble Tea Model: state, Update (msgs + keys), View, commands
     keys.go             — configurable keybindings: key contexts/actions, default
@@ -120,7 +130,7 @@ VERSION                 — single source of truth for the version (flake + gore
 - Whenever config keys, aliases, types, defaults, keybinding contexts/actions,
   theme metadata, or palette slots change, update the corresponding schema and
   affected documentation in the same change. Source owners are
-  `internal/jj/config.go`, `internal/jj/ai*.go`, `internal/ui/keys.go`,
+  `internal/config/config.go`, `internal/ai/ai*.go`, `internal/ui/keys.go`,
   `internal/ui/themes.go`, and `internal/ui/themes_builtin.go`.
 - Model `[keymap]` dotted keys as nested context/action objects in JSON Schema;
   document the unquoted `log.down = "j,down"` syntax supported by gojo's parser.
@@ -265,15 +275,22 @@ context menus) renders from the keymap via `m.hk` / `m.hkN` / `m.hkRaw` /
 (context-menu clicks, shortcut-bar clicks → `keyMsgFromName`) also resolves
 against the active bindings.
 
-## JJ Runner (internal/jj)
+## Backends (internal/vcs, internal/jj)
+
+The UI holds a `vcs.Repo` and never calls a backend CLI directly; `newRepo`
+(ui/model.go) opens the discovered repository with its backend. Backend
+packages implement `vcs.Repo` independently and don't import each other.
+Commands that need the terminal ($EDITOR) come back as `*exec.Cmd` from
+`DescribeCommand` / `SquashCommand` for `tea.ExecProcess`.
 
 All jj operations go through `Runner.run(args...)`, which executes `jj` in the
 repo dir via `os/exec`, capturing stdout and surfacing stderr on error.
 
 Operations: Log, Status, Diff (`--git`), DiffSummary, FileShow, Describe, New,
 Edit, Abandon, Absorb, Revert, Undo, Redo, Bookmark{Create,Delete,Forget,List,Move,Rename,Set,
-Track,Untrack}, Tag{List,Set,Delete}, GitFetch, GitPush, GitPushTags,
-Remote{Add,List,Remove,Rename,SetURL}, AIDescribe. `GitInitDir` (not a Runner
+Track,Untrack}, Tag{List,Set,Delete}, Fetch, Push, PushTags,
+Remote{Add,List,Remove,Rename,SetURL}. AI describe lives in `internal/ai` and
+takes the diff from whichever backend is active. `GitInitDir` (not a Runner
 method — no repo exists yet) wraps `jj git init [--colocate]` for the boot
 prompt: outside any repo gojo asks "initialize here?" then "colocate with
 git?", inits, and re-runs the boot.

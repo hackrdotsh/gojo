@@ -8,7 +8,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"gojo/internal/jj"
+	"gojo/internal/config"
+	"gojo/internal/vcs"
 )
 
 // fakeJJ writes an executable shell script that records its argv (one arg per
@@ -36,12 +37,12 @@ func failJJ(t *testing.T) string {
 	return script
 }
 
-// bootPromptModel returns a model that failed to boot with jj.ErrNoRepo.
+// bootPromptModel returns a model that failed to boot with vcs.ErrNoRepo.
 func bootPromptModel(t *testing.T, jjPath string) Model {
 	t.Helper()
 	m := NewModel()
 	m = step(t, m, tea.WindowSizeMsg{Width: 100, Height: 30})
-	m = step(t, m, bootMsg{err: jj.ErrNoRepo, cfg: jj.Config{JJPath: jjPath}})
+	m = step(t, m, bootMsg{err: vcs.ErrNoRepo, cfg: config.Config{JJPath: jjPath}})
 	return m
 }
 

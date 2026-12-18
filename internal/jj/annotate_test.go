@@ -1,6 +1,10 @@
 package jj
 
-import "testing"
+import (
+	"testing"
+
+	"gojo/internal/vcs"
+)
 
 func TestParseAnnotate(t *testing.T) {
 	// Each record is blame-fields + '\x01' + content, where content includes
@@ -12,7 +16,7 @@ func TestParseAnnotate(t *testing.T) {
 	if len(lines) != 3 {
 		t.Fatalf("expected 3 lines, got %d", len(lines))
 	}
-	want := AnnotateLine{ChangeID: "mwqwmwpp", CommitID: "b2fe214a", Author: "hackr@hackr.sh", LineNo: 1, Description: "Rewrite gojo", Text: "package jj"}
+	want := vcs.AnnotateLine{ChangeID: "mwqwmwpp", CommitID: "b2fe214a", Author: "hackr@hackr.sh", LineNo: 1, Description: "Rewrite gojo", Text: "package jj"}
 	if lines[0] != want {
 		t.Errorf("line 0 = %+v, want %+v", lines[0], want)
 	}

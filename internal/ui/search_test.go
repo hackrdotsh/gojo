@@ -6,7 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"gojo/internal/jj"
+	"gojo/internal/vcs"
 )
 
 func searchTestModel() Model {
@@ -15,7 +15,7 @@ func searchTestModel() Model {
 		width:  100,
 		height: 30,
 		view:   viewLog,
-		entries: []jj.LogEntry{
+		entries: []vcs.LogEntry{
 			{ChangeID: "kxmytsvx", CommitID: "deadbeef", Authors: "hackr@hackr.sh", Subject: "Rewrite gojo", Bookmarks: []string{"main"}, Tags: []string{"v1.0"}},
 			{ChangeID: "abc12345", CommitID: "cafebabe", Authors: "al@ice.gg", Subject: "add search feature"},
 			{ChangeID: "xyz99999", CommitID: "11112222", Authors: "bo@b.io", Subject: "fix bugs", Bookmarks: []string{"dev", "wip"}},

@@ -6,19 +6,20 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"gojo/internal/jj"
+	"gojo/internal/config"
+	"gojo/internal/vcs"
 )
 
 func workspaceModel() Model {
 	m := NewModel()
 	m.width, m.height = 100, 30
 	m.ready = true
-	m.cfg = jj.Config{JJPath: "jj", RepoRoot: "/repo/main"}
-	m.runner = jj.NewRunner(m.cfg)
+	m.cfg = config.Config{JJPath: "jj", RepoRoot: "/repo/main"}
+	m.runner = newRepo(m.cfg)
 	m.cwd = m.cfg.RepoRoot
-	m.entries = []jj.LogEntry{{ChangeID: "change", CommitID: "commit"}}
+	m.entries = []vcs.LogEntry{{ChangeID: "change", CommitID: "commit"}}
 	m.workspaceOpen = true
-	m.workspaces = []jj.Workspace{
+	m.workspaces = []vcs.Workspace{
 		{Name: "main", Root: "/repo/main", ChangeID: "abcdefghijk"},
 		{Name: "feature", Root: "/repo/feature", ChangeID: "lmnopqrstuv"},
 		{Name: "missing", ChangeID: "wxyz"},

@@ -9,7 +9,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"gojo/internal/jj"
+	"gojo/internal/config"
+	"gojo/internal/vcs"
 )
 
 // stripView renders the model and strips ANSI for assertions.
@@ -37,7 +38,7 @@ func step(t *testing.T, m Model, msg tea.Msg) Model {
 
 func bootedModel(t *testing.T) Model {
 	t.Helper()
-	cfg, err := jj.LoadConfig()
+	cfg, err := config.LoadConfig()
 	if err != nil {
 		t.Skipf("not in a jj repo: %v", err)
 	}
@@ -121,7 +122,7 @@ func TestFileViewPickerBlameHistory(t *testing.T) {
 	// Lines 1-2 are commit mwqwmwpp (multi-line section, has a description);
 	// line 3 is commit kxmyusxx (single-line section, has a description, so it
 	// expands and highlights line 4 too); line 4 is commit nwmqpxkp.
-	ann := []jj.AnnotateLine{
+	ann := []vcs.AnnotateLine{
 		{ChangeID: "mwqwmwpp", CommitID: "b2fe214a", Author: "hackr@hackr.sh", LineNo: 1, Description: "Rewrite gojo", Text: "package main"},
 		{ChangeID: "mwqwmwpp", CommitID: "b2fe214a", Author: "hackr@hackr.sh", LineNo: 2, Description: "Rewrite gojo", Text: ""},
 		{ChangeID: "kxmyusxx", CommitID: "aa0100ff", Author: "al@ice.gg", LineNo: 3, Description: "add main", Text: "func main() {}"},
@@ -163,7 +164,7 @@ func TestFileViewPickerBlameHistory(t *testing.T) {
 
 	// 'h' opens file history.
 	m = step(t, m, keyPress("h"))
-	m = step(t, m, fileHistoryMsg{entries: []jj.LogEntry{{ChangeID: "kxmyusxx", CommitID: "aa0100ff", Subject: "edit b"}}})
+	m = step(t, m, fileHistoryMsg{entries: []vcs.LogEntry{{ChangeID: "kxmyusxx", CommitID: "aa0100ff", Subject: "edit b"}}})
 	if m.fileView.phase != fileHistory {
 		t.Fatalf("expected history phase, got %v", m.fileView.phase)
 	}
@@ -229,7 +230,7 @@ func TestEnterOnElidedEdgeLineTogglesAllRevs(t *testing.T) {
 	m.width = 100
 	m.height = 30
 	m.view = viewLog
-	m.entries = []jj.LogEntry{
+	m.entries = []vcs.LogEntry{
 		{ChangeID: "aaaa0000", CommitID: "c0ffee01", Subject: "first",
 			EdgeLines: []string{"~  (elided revisions)"}},
 		{ChangeID: "bbbb1111", CommitID: "c0ffee02", Subject: "second"},
@@ -270,7 +271,7 @@ func TestEnterOnElidedEntryOpensDiff(t *testing.T) {
 	m.width = 100
 	m.height = 30
 	m.view = viewLog
-	m.entries = []jj.LogEntry{
+	m.entries = []vcs.LogEntry{
 		{ChangeID: "aaaa0000", CommitID: "c0ffee01", Subject: "first",
 			EdgeLines: []string{"~  (elided revisions)"}},
 		{ChangeID: "bbbb1111", CommitID: "c0ffee02", Subject: "second"},
@@ -295,7 +296,7 @@ func TestEnterOnNonElidedEntryOpensDiff(t *testing.T) {
 	m.width = 100
 	m.height = 30
 	m.view = viewLog
-	m.entries = []jj.LogEntry{
+	m.entries = []vcs.LogEntry{
 		{ChangeID: "aaaa0000", CommitID: "c0ffee01", Subject: "first"},
 		{ChangeID: "bbbb1111", CommitID: "c0ffee02", Subject: "second"},
 	}
@@ -319,7 +320,7 @@ func TestLogEdgeCursorNavigation(t *testing.T) {
 	m.width = 100
 	m.height = 30
 	m.view = viewLog
-	m.entries = []jj.LogEntry{
+	m.entries = []vcs.LogEntry{
 		{ChangeID: "aaaa0000", CommitID: "c0ffee01", Subject: "first",
 			EdgeLines: []string{"~  (elided revisions)"}},
 		{ChangeID: "bbbb1111", CommitID: "c0ffee02", Subject: "second"},
@@ -353,7 +354,7 @@ func TestLogEdgeCursorResetsOnOtherKeys(t *testing.T) {
 	m.width = 100
 	m.height = 30
 	m.view = viewLog
-	m.entries = []jj.LogEntry{
+	m.entries = []vcs.LogEntry{
 		{ChangeID: "aaaa0000", CommitID: "c0ffee01", Subject: "first",
 			EdgeLines: []string{"~  (elided revisions)"}},
 		{ChangeID: "bbbb1111", CommitID: "c0ffee02", Subject: "second"},
@@ -526,11 +527,11 @@ func TestRevertModeFlow(t *testing.T) {
 }
 
 func TestRevertDefaultDestination(t *testing.T) {
-	withWC := []jj.LogEntry{{ChangeID: "a"}, {ChangeID: "b"}, {ChangeID: "c", IsWorkingCopy: true}}
-	noWC := []jj.LogEntry{{ChangeID: "a"}, {ChangeID: "b"}, {ChangeID: "c"}}
+	withWC := []vcs.LogEntry{{ChangeID: "a"}, {ChangeID: "b"}, {ChangeID: "c", IsWorkingCopy: true}}
+	noWC := []vcs.LogEntry{{ChangeID: "a"}, {ChangeID: "b"}, {ChangeID: "c"}}
 	cases := []struct {
 		name    string
-		entries []jj.LogEntry
+		entries []vcs.LogEntry
 		cursor  int
 		want    int
 	}{
@@ -820,7 +821,7 @@ func aiTestModel() Model {
 		view:            viewLog,
 		aiLoading:       map[string]bool{},
 		aiDescribeQueue: []aiPendingDescribe{},
-		entries: []jj.LogEntry{
+		entries: []vcs.LogEntry{
 			{ChangeID: "abc12345", CommitID: "deadbeef", Subject: "test commit"},
 		},
 	}
@@ -1040,7 +1041,7 @@ func TestDiffNewRevision(t *testing.T) {
 		diffIsRevision: true,
 		diffRev:        "abc12345",
 		diffDesc:       "original commit",
-		entries: []jj.LogEntry{
+		entries: []vcs.LogEntry{
 			{ChangeID: "abc12345", CommitID: "deadbeef", Subject: "original commit"},
 		},
 	}
@@ -1056,7 +1057,7 @@ func TestDiffNewRevision(t *testing.T) {
 	}
 
 	// Simulate newCreatedMsg with a new working-copy entry.
-	newEntry := &jj.LogEntry{
+	newEntry := &vcs.LogEntry{
 		ChangeID:          "xyz99999",
 		ChangeIDPrefixLen: 3,
 		CommitID:          "cafebabe",
@@ -1103,7 +1104,7 @@ func TestDiffReopenLoadingFrameNoPanic(t *testing.T) {
 	m.width = 100
 	m.height = 30
 	m.view = viewLog
-	m.entries = []jj.LogEntry{
+	m.entries = []vcs.LogEntry{
 		{ChangeID: "aaaa0000", CommitID: "c0ffee01", Subject: "first"},
 	}
 

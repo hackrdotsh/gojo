@@ -7,7 +7,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"gojo/internal/jj"
+	"gojo/internal/config"
+	"gojo/internal/vcs"
 )
 
 // Exercise the actual search → select → preview → abandon path against two
@@ -39,8 +40,8 @@ func TestDivergentCleanup(t *testing.T) {
 
 	m := NewModel()
 	m.ready, m.width, m.height = true, 100, 30
-	m.cfg = jj.Config{JJPath: jjPath, RepoRoot: repo}
-	m.runner = jj.NewRunner(m.cfg)
+	m.cfg = config.Config{JJPath: jjPath, RepoRoot: repo}
+	m.runner = newRepo(m.cfg)
 	m.cwd = repo
 	m.showAllRev = true
 	entries, err := m.runner.LogRevset("all()", 0)
@@ -49,7 +50,7 @@ func TestDivergentCleanup(t *testing.T) {
 	}
 	m = step(t, m, refreshMsg{entries: entries})
 
-	var discard, keep jj.LogEntry
+	var discard, keep vcs.LogEntry
 	for _, e := range entries {
 		switch e.Subject {
 		case "discard this version":
@@ -69,7 +70,7 @@ func TestDivergentCleanup(t *testing.T) {
 	for _, width := range []int{60, 100} {
 		m.width = width
 		view := stripView(m)
-		for _, e := range []jj.LogEntry{discard, keep} {
+		for _, e := range []vcs.LogEntry{discard, keep} {
 			if !strings.Contains(view, "divergent "+e.CommitID) {
 				t.Fatalf("width %d: missing divergent version %s:\n%s", width, e.CommitID, view)
 			}
@@ -90,7 +91,7 @@ func TestDivergentCleanup(t *testing.T) {
 		m = step(t, m, keyCode(tea.KeyDown))
 	}
 	// A poll can reorder the log while the search is open.
-	reordered := append([]jj.LogEntry(nil), entries...)
+	reordered := append([]vcs.LogEntry(nil), entries...)
 	for i, j := 0, len(reordered)-1; i < j; i, j = i+1, j-1 {
 		reordered[i], reordered[j] = reordered[j], reordered[i]
 	}

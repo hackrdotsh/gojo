@@ -7,7 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"gojo/internal/jj"
+	"gojo/internal/vcs"
 )
 
 func (m Model) loadWorkspacesCmd() tea.Cmd {
@@ -47,24 +47,22 @@ func (m *Model) workspaceMove(cursor int) {
 	m.workspaceClamp()
 }
 
-func (m Model) selectedWorkspace() *jj.Workspace {
+func (m Model) selectedWorkspace() *vcs.Workspace {
 	if m.workspaceCursor < 0 || m.workspaceCursor >= len(m.workspaces) {
 		return nil
 	}
 	return &m.workspaces[m.workspaceCursor]
 }
 
-func (m Model) workspaceIsCurrent(workspace jj.Workspace) bool {
+func (m Model) workspaceIsCurrent(workspace vcs.Workspace) bool {
 	return workspace.Root != "" && filepath.Clean(workspace.Root) == filepath.Clean(m.cfg.RepoRoot)
 }
 
-func (m Model) runnerForWorkspace(workspace jj.Workspace) (*jj.Runner, error) {
+func (m Model) runnerForWorkspace(workspace vcs.Workspace) (vcs.Repo, error) {
 	if workspace.Root == "" {
 		return nil, fmt.Errorf("workspace %q has no available directory", workspace.Name)
 	}
-	cfg := m.cfg
-	cfg.RepoRoot = workspace.Root
-	return jj.NewRunner(cfg), nil
+	return m.runner.AtRoot(workspace.Root), nil
 }
 
 func (m Model) workspaceActionCmd(label, ok string, fn func() error) (tea.Model, tea.Cmd) {
@@ -167,7 +165,7 @@ func (m Model) handleWorkspaceKey(msg tea.KeyPressMsg, k string) (tea.Model, tea
 			return m, nil
 		}
 		m.cfg.RepoRoot = workspace.Root
-		m.runner = jj.NewRunner(m.cfg)
+		m.runner = m.runner.AtRoot(workspace.Root)
 		m.repoRoot = workspace.Root
 		m.cwd = workspace.Root
 		m.workspaceOpen = false

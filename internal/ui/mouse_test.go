@@ -6,7 +6,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"gojo/internal/jj"
+	"gojo/internal/config"
+	"gojo/internal/vcs"
 )
 
 // mouseTestModel builds a ready log-view model with three synthetic commits.
@@ -17,11 +18,12 @@ func mouseTestModel() Model {
 		height:        30,
 		view:          viewLog,
 		logEdgeCursor: -1,
-		entries: []jj.LogEntry{
+		entries: []vcs.LogEntry{
 			{ChangeID: "aaaa0000", CommitID: "c0ffee01", Subject: "first"},
 			{ChangeID: "bbbb1111", CommitID: "c0ffee02", Subject: "second"},
 			{ChangeID: "cccc2222", CommitID: "c0ffee03", Subject: "third"},
 		},
+		runner: newRepo(config.Config{}),
 	}
 }
 
@@ -93,7 +95,7 @@ func wheelTestModel() Model {
 	m.height = 10
 	m.entries = nil
 	for i := 0; i < 40; i++ {
-		m.entries = append(m.entries, jj.LogEntry{
+		m.entries = append(m.entries, vcs.LogEntry{
 			ChangeID: "cccc" + fmt.Sprintf("%04d", i),
 			CommitID: "c0ffee00",
 		})
@@ -198,7 +200,7 @@ func TestMouseLogClickRebaseMovesDest(t *testing.T) {
 // edge line toggles the all-revisions mode (same as pressing A).
 func TestMouseLogClickElidedTogglesAllRevs(t *testing.T) {
 	m := mouseTestModel()
-	m.entries = []jj.LogEntry{
+	m.entries = []vcs.LogEntry{
 		{ChangeID: "aaaa0000", CommitID: "c0ffee01", Subject: "first",
 			EdgeLines: []string{"~  (elided revisions)"}},
 		{ChangeID: "bbbb1111", CommitID: "c0ffee02", Subject: "second"},
@@ -222,7 +224,7 @@ func TestMouseLogClickElidedTogglesAllRevs(t *testing.T) {
 // starting with "~" (e.g. merge connectors) do not toggle all-revisions mode.
 func TestMouseLogClickNonElidedEdgeDoesNotToggle(t *testing.T) {
 	m := mouseTestModel()
-	m.entries = []jj.LogEntry{
+	m.entries = []vcs.LogEntry{
 		{ChangeID: "aaaa0000", CommitID: "c0ffee01", Subject: "first",
 			EdgeLines: []string{"│  "}},
 		{ChangeID: "bbbb1111", CommitID: "c0ffee02", Subject: "second"},
@@ -455,7 +457,7 @@ func TestMouseHistoryClick(t *testing.T) {
 	m := mouseTestModel()
 	m.view = viewFile
 	m.fileView.phase = fileHistory
-	m = step(t, m, fileHistoryMsg{entries: []jj.LogEntry{
+	m = step(t, m, fileHistoryMsg{entries: []vcs.LogEntry{
 		{ChangeID: "hist0001", CommitID: "beef0001", Subject: "old"},
 		{ChangeID: "hist0002", CommitID: "beef0002", Subject: "older"},
 	}})
@@ -487,7 +489,7 @@ func TestMouseBlameClick(t *testing.T) {
 	m := mouseTestModel()
 	m.view = viewFile
 	m.fileView.phase = filePicker
-	lines := []jj.AnnotateLine{
+	lines := []vcs.AnnotateLine{
 		{LineNo: 1, ChangeID: "blame001", CommitID: "deaf001", Text: "one"},
 		{LineNo: 2, ChangeID: "blame001", CommitID: "deaf001", Text: "two"},
 		{LineNo: 3, ChangeID: "blame002", CommitID: "deaf002", Text: "three"},

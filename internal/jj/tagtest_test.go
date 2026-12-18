@@ -56,8 +56,7 @@ func tagTestEnv(t *testing.T) (r *Runner, remoteDir string) {
 	}
 	jjRaw("describe", "-m", "base")
 
-	cfg := Config{JJPath: jjPath, RepoRoot: repoDir}
-	return NewRunner(cfg), remoteDir
+	return NewRunner(jjPath, repoDir), remoteDir
 }
 
 // remoteTags lists <name>=<commit> refs in the bare remote.
@@ -78,13 +77,13 @@ func remoteTags(t *testing.T, remoteDir string) map[string]string {
 	return tags
 }
 
-// TestGitPushTags drives the jj-native tag push: an unpushed tag lands on the
+// TestPushTags drives the jj-native tag push: an unpushed tag lands on the
 // remote, a moved tag updates it, and the no-tags case is a silent no-op.
-func TestGitPushTags(t *testing.T) {
+func TestPushTags(t *testing.T) {
 	r, remoteDir := tagTestEnv(t)
 
 	// No tags at all → no-op, no error.
-	if err := r.GitPushTags(); err != nil {
+	if err := r.PushTags(); err != nil {
 		t.Fatalf("push with no tags: %v", err)
 	}
 
@@ -92,7 +91,7 @@ func TestGitPushTags(t *testing.T) {
 	if err := r.TagSet("v1.0", "@"); err != nil {
 		t.Fatalf("tag set: %v", err)
 	}
-	if err := r.GitPushTags(); err != nil {
+	if err := r.PushTags(); err != nil {
 		t.Fatalf("push tags: %v", err)
 	}
 	before := remoteTags(t, remoteDir)["v1.0"]
@@ -101,13 +100,13 @@ func TestGitPushTags(t *testing.T) {
 	}
 
 	// Update the tag target → push moves the remote ref.
-	if err := os.WriteFile(filepath.Join(r.cfg.RepoRoot, "f.txt"), []byte("one\ntwo\n"), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(r.Root(), "f.txt"), []byte("one\ntwo\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.TagSet("v1.0", "@", "--allow-move"); err != nil {
 		t.Fatalf("tag move: %v", err)
 	}
-	if err := r.GitPushTags(); err != nil {
+	if err := r.PushTags(); err != nil {
 		t.Fatalf("push moved tag: %v", err)
 	}
 	after := remoteTags(t, remoteDir)["v1.0"]
@@ -119,7 +118,7 @@ func TestGitPushTags(t *testing.T) {
 	}
 
 	// Up to date → no-op, no error.
-	if err := r.GitPushTags(); err != nil {
+	if err := r.PushTags(); err != nil {
 		t.Fatalf("re-push tags: %v", err)
 	}
 }

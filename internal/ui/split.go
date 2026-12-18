@@ -9,8 +9,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-
-	"gojo/internal/jj"
 )
 
 // splitView carries the live split-mode selection into diff panel rendering so
@@ -245,7 +243,7 @@ func (m Model) splitPathsCmd(rev string, paths []string, extra ...string) tea.Cm
 		selected, err := r.SplitPaths(rev, paths, extra...)
 		if err != nil {
 			if len(extra) == 0 {
-				if flag, reason := jj.DetectElevation(err.Error()); flag != "" {
+				if flag, reason := m.runner.DetectElevation(err.Error()); flag != "" {
 					return splitFinishedMsg{rev: rev, err: err, elev: &elevReq{
 						flag:   flag,
 						reason: reason,
@@ -348,7 +346,7 @@ func (m Model) splitInteractiveCmd(rev string, rows []diffRow, marked map[int]bo
 		selected, err := r.SplitInteractive(rev, toolPath, intermediateDir, oldPaths, extra...)
 		if err != nil {
 			if len(extra) == 0 {
-				if flag, reason := jj.DetectElevation(err.Error()); flag != "" {
+				if flag, reason := m.runner.DetectElevation(err.Error()); flag != "" {
 					return splitFinishedMsg{rev: rev, err: err, elev: &elevReq{
 						flag:   flag,
 						reason: reason,

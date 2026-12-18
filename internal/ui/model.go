@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"strings"
 	"sync"
 	"time"
@@ -14,8 +13,11 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"gojo/internal/ai"
+	"gojo/internal/config"
 	"gojo/internal/jj"
 	"gojo/internal/programstatus"
+	"gojo/internal/vcs"
 )
 
 type viewMode int
@@ -36,8 +38,8 @@ var (
 type Model struct {
 	width, height int
 
-	cfg      jj.Config
-	runner   *jj.Runner
+	cfg      config.Config
+	runner   vcs.Repo
 	ready    bool
 	bootErr  string
 	repoRoot string
@@ -66,7 +68,7 @@ type Model struct {
 	// annotation, and inspect its history. Driven by fileViewState.
 	fileView fileViewState
 
-	entries []jj.LogEntry
+	entries []vcs.LogEntry
 	cursor  int
 	offset  int
 	// logEdgeCursor is the index of the highlighted edge line within the
@@ -74,7 +76,7 @@ type Model struct {
 	// body). Stepping j/k onto a "~" elided edge line sets this so enter can
 	// toggle all-revisions mode; any other key resets it to -1.
 	logEdgeCursor int
-	statusEntries []jj.StatusEntry
+	statusEntries []vcs.StatusEntry
 	message       string
 	errMsg        string
 
@@ -89,7 +91,7 @@ type Model struct {
 	diffIsRevision  bool // true: showing a revision diff (reloadable); false: a list view
 	diffLoading     bool
 	diffDesc        string // revision description shown above the status section
-	diffStatus      []jj.StatusEntry
+	diffStatus      []vcs.StatusEntry
 	diffRows        []diffRow
 	diffDigits      int    // gutter width, computed once when the diff loads
 	diffRaw         string // raw list-view content (non-revision diffs)
@@ -280,7 +282,7 @@ type Model struct {
 	// the list. workspaceAction is "add", "rename", or "forget" while a prompt
 	// captures input/confirmation.
 	workspaceOpen   bool
-	workspaces      []jj.Workspace
+	workspaces      []vcs.Workspace
 	workspaceCursor int
 	workspaceOffset int
 	workspaceAction string
@@ -308,7 +310,7 @@ func NewModel() Model {
 // ── Messages ────────────────────────────────────────────────────────────────
 
 type bootMsg struct {
-	cfg    jj.Config
+	cfg    config.Config
 	err    error
 	themes []Theme
 }
@@ -318,9 +320,9 @@ type bootMsg struct {
 type initDoneMsg struct{ err error }
 
 type refreshMsg struct {
-	entries []jj.LogEntry
+	entries []vcs.LogEntry
 	logErr  error
-	status  []jj.StatusEntry
+	status  []vcs.StatusEntry
 	statErr error
 }
 
@@ -328,7 +330,7 @@ type diffLoadedMsg struct {
 	commit string
 	rev    string
 	desc   string
-	status []jj.StatusEntry
+	status []vcs.StatusEntry
 	rows   []diffRow
 	err    error
 	// raw is the git-format diff text the rows were built from; kept on the
@@ -412,7 +414,7 @@ type squashFinishedMsg struct {
 // newCreatedMsg is returned after `jj new` creates a revision on top of
 // another, carrying the new working-copy entry so the diff can track it.
 type newCreatedMsg struct {
-	entry *jj.LogEntry
+	entry *vcs.LogEntry
 	err   error
 	elev  *elevReq
 }
@@ -438,17 +440,17 @@ type fileListMsg struct {
 
 type fileAnnotateMsg struct {
 	path  string
-	lines []jj.AnnotateLine
+	lines []vcs.AnnotateLine
 	err   error
 }
 
 type fileHistoryMsg struct {
-	entries []jj.LogEntry
+	entries []vcs.LogEntry
 	err     error
 }
 
 type workspaceListMsg struct {
-	workspaces []jj.Workspace
+	workspaces []vcs.Workspace
 	err        error
 }
 
@@ -469,8 +471,13 @@ func (m Model) Init() tea.Cmd {
 }
 
 func boot() tea.Msg {
-	cfg, err := jj.LoadConfig()
+	cfg, err := config.LoadConfig()
 	return bootMsg{cfg: cfg, err: err, themes: LoadThemes()}
+}
+
+// newRepo opens the discovered repository with its backend.
+func newRepo(cfg config.Config) vcs.Repo {
+	return jj.NewRunner(cfg.JJPath, cfg.RepoRoot)
 }
 
 // initRepoCmd runs jj git init (--colocate optional) in the directory gojo
@@ -490,9 +497,9 @@ func (m Model) refreshCmd() tea.Cmd {
 		// jj log and jj status are independent subprocesses; run them
 		// concurrently to halve the latency of each refresh.
 		var (
-			entries []jj.LogEntry
+			entries []vcs.LogEntry
 			logErr  error
-			status  []jj.StatusEntry
+			status  []vcs.StatusEntry
 			statErr error
 		)
 		var wg sync.WaitGroup
@@ -523,7 +530,7 @@ func (m Model) openDiffCmd(commitID, changeID string) tea.Cmd {
 		// The three queries are independent subprocesses; run them
 		// concurrently to cut the diff-open latency.
 		var (
-			status []jj.StatusEntry
+			status []vcs.StatusEntry
 			desc   string
 		)
 		var wg sync.WaitGroup
@@ -560,7 +567,7 @@ func (m Model) highlightDiffCmd(rev, raw string) tea.Cmd {
 
 // openEntryDiff pins divergent previews to the selected version, including
 // background refreshes; a shared change ID cannot identify that version.
-func (m Model) openEntryDiff(e jj.LogEntry) (tea.Model, tea.Cmd) {
+func (m Model) openEntryDiff(e vcs.LogEntry) (tea.Model, tea.Cmd) {
 	rev, prefix := e.ChangeID, e.ChangeIDPrefixLen
 	if e.IsDivergent {
 		rev, prefix = e.CommitID, e.CommitIDPrefixLen
@@ -615,7 +622,7 @@ func (m Model) actionCmd(spec actionSpec) tea.Cmd {
 	return func() tea.Msg {
 		if err := spec.run(); err != nil {
 			if spec.elevate != nil {
-				if flag, reason := jj.DetectElevation(err.Error()); flag != "" {
+				if flag, reason := m.runner.DetectElevation(err.Error()); flag != "" {
 					retryFn := spec.elevate(flag)
 					return actionDoneMsg{
 						err: err,
@@ -664,9 +671,9 @@ func (m Model) busySimpleCmd(label string, fn func() error, okMsg string) (tea.M
 // This is safe to run concurrently with other generations (read-only: it
 // fetches the diff and generates a message but does not mutate the repo).
 func (m Model) aiGenerateCmd(changeID string) tea.Cmd {
-	r := m.runner
+	r, settings := m.runner, m.cfg.AI()
 	return func() tea.Msg {
-		msg, err := r.AIDescribe(changeID)
+		msg, err := ai.Describe(settings, func() (string, error) { return r.Diff(changeID) })
 		return aiGeneratedMsg{changeID: changeID, message: msg, err: err}
 	}
 }
@@ -678,7 +685,7 @@ func (m Model) aiApplyCmd(changeID, message string) tea.Cmd {
 	r := m.runner
 	return func() tea.Msg {
 		if err := r.Describe(changeID, message); err != nil {
-			if flag, reason := jj.DetectElevation(err.Error()); flag != "" {
+			if flag, reason := m.runner.DetectElevation(err.Error()); flag != "" {
 				return aiAppliedMsg{
 					changeID: changeID,
 					err:      err,
@@ -710,27 +717,32 @@ func (m Model) startNextAIDescribe() (Model, tea.Cmd) {
 	return m, m.aiApplyCmd(next.changeID, next.message)
 }
 
-// describeCmd runs `jj describe -r <changeID>` (suspending the TUI for
-// $EDITOR) with optional extra trailing flags, used for elevation retries on
+// describeCmd edits changeID's description in $EDITOR, suspending the TUI,
+// with optional extra trailing flags, used for elevation retries on
 // immutable commits.
 func (m Model) describeCmd(changeID string, extra ...string) tea.Cmd {
-	args := append([]string{"describe", "-r", changeID}, extra...)
-	c := exec.Command(m.cfg.JJPath, args...)
-	c.Dir = m.cfg.RepoRoot
-	return tea.ExecProcess(c, func(err error) tea.Msg {
+	done := func(err error) tea.Msg {
 		return describeFinishedMsg{changeID: changeID, err: err}
-	})
+	}
+	c, err := m.runner.DescribeCommand(changeID, extra...)
+	if err != nil {
+		return func() tea.Msg { return done(err) }
+	}
+	return tea.ExecProcess(c, done)
 }
 
 // squashCmd folds the changes of `from` into `into`. Run via ExecProcess (not a
 // captured subprocess) because jj opens $EDITOR to combine descriptions when
 // both revisions have one — a captured run with no TTY would fail that case.
 func (m Model) squashCmd(from, into string) tea.Cmd {
-	c := exec.Command(m.cfg.JJPath, "squash", "--from", from, "--into", into)
-	c.Dir = m.cfg.RepoRoot
-	return tea.ExecProcess(c, func(err error) tea.Msg {
+	done := func(err error) tea.Msg {
 		return squashFinishedMsg{from: from, into: into, err: err}
-	})
+	}
+	c, err := m.runner.SquashCommand(from, into)
+	if err != nil {
+		return func() tea.Msg { return done(err) }
+	}
+	return tea.ExecProcess(c, done)
 }
 
 // newOnRevCmd runs `jj new -r <rev>` and, on success, fetches the new working
@@ -741,7 +753,7 @@ func (m Model) newOnRevCmd(rev string, extra ...string) tea.Cmd {
 	return func() tea.Msg {
 		if err := r.New(rev, extra...); err != nil {
 			if len(extra) == 0 {
-				if flag, reason := jj.DetectElevation(err.Error()); flag != "" {
+				if flag, reason := m.runner.DetectElevation(err.Error()); flag != "" {
 					return newCreatedMsg{
 						err: err,
 						elev: &elevReq{
@@ -896,7 +908,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			// Outside any jj repo: offer to initialize one (and optionally
 			// colocate with git) instead of showing a bare error.
-			if errors.Is(msg.err, jj.ErrNoRepo) {
+			if errors.Is(msg.err, vcs.ErrNoRepo) {
 				m.bootInitStage = 1
 				m.bootInitDir = m.cwd
 				m.bootInitErr = ""
@@ -907,7 +919,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.cfg = msg.cfg
-		m.runner = jj.NewRunner(msg.cfg)
+		m.runner = newRepo(msg.cfg)
 		m.repoRoot = msg.cfg.RepoRoot
 		m.ready = true
 		m.message = "refreshing…"
@@ -930,7 +942,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.errMsg = msg.logErr.Error()
 		} else {
 			selected := m.selectedEntry()
-			var searchSelected *jj.LogEntry
+			var searchSelected *vcs.LogEntry
 			if m.searchMode && m.searchCursor < len(m.searchResults) {
 				searchSelected = &m.entries[m.searchResults[m.searchCursor].entryIdx]
 			}
@@ -2029,7 +2041,7 @@ func computeDiffChunks(rows []diffRow, headLen int, collapsed map[string]bool) [
 	return chunks
 }
 
-func (m Model) selectedEntry() *jj.LogEntry {
+func (m Model) selectedEntry() *vcs.LogEntry {
 	if len(m.entries) == 0 || m.cursor >= len(m.entries) {
 		return nil
 	}
@@ -2051,7 +2063,7 @@ func (m Model) handleBootInitKey(k string) (tea.Model, tea.Cmd) {
 			return m, nil
 		case actNo:
 			m.bootInitStage = 0
-			m.bootErr = jj.ErrNoRepo.Error()
+			m.bootErr = vcs.ErrNoRepo.Error()
 			return m, nil
 		case actQuit, actBack:
 			return m, tea.Quit
@@ -2376,7 +2388,7 @@ func (m Model) finishBookmarkDrag(mouseY int) (tea.Model, tea.Cmd) {
 	okMsg := "bookmark moved: " + drag.name + " → " + target
 	return m, func() tea.Msg {
 		if err := m.runner.BookmarkMove(drag.name, target); err != nil {
-			if flag, reason := jj.DetectElevation(err.Error()); flag != "" {
+			if flag, reason := m.runner.DetectElevation(err.Error()); flag != "" {
 				return actionDoneMsg{
 					err: err,
 					elev: &elevReq{
@@ -3120,7 +3132,7 @@ func (m Model) handleSplitKey(k string) (tea.Model, tea.Cmd) {
 // findEntryByChangeID returns the log entry matching the given change ID, or
 // nil if it isn't in the current log list (e.g. a revision opened from the
 // file-view blame/history that isn't among the visible log entries).
-func (m Model) findEntryByChangeID(changeID string) *jj.LogEntry {
+func (m Model) findEntryByChangeID(changeID string) *vcs.LogEntry {
 	for i := range m.entries {
 		if m.entries[i].ChangeID == changeID {
 			return &m.entries[i]
@@ -3759,17 +3771,17 @@ func (m Model) handleGitKey(msg tea.KeyPressMsg, k string) (tea.Model, tea.Cmd) 
 		m.gitMode = false
 		r := m.runner
 		return m.busyActionCmd("fetching…", actionSpec{
-			run:     func() error { return r.GitFetch() },
+			run:     func() error { return r.Fetch() },
 			okMsg:   "fetched",
-			elevate: func(flag string) func() error { return func() error { return r.GitFetch(flag) } },
+			elevate: func(flag string) func() error { return func() error { return r.Fetch(flag) } },
 		})
 	case actPush:
 		m.gitMode = false
 		r := m.runner
 		return m.busyActionCmd("pushing…", actionSpec{
-			run:     func() error { return r.GitPush() },
+			run:     func() error { return r.Push(vcs.PushOptions{}) },
 			okMsg:   "pushed",
-			elevate: func(flag string) func() error { return func() error { return r.GitPush(flag) } },
+			elevate: func(flag string) func() error { return func() error { return r.Push(vcs.PushOptions{}, flag) } },
 		})
 	case actPushMark:
 		m.pushMode = true
@@ -3796,27 +3808,25 @@ func (m Model) startPush(input string) (tea.Model, tea.Cmd) {
 	m.acOriginal = nil
 	m.acIdx = 0
 	fields := strings.Fields(input)
-	var args []string
+	var opts vcs.PushOptions
 	label, okMsg := "pushing", "pushed"
 	if len(fields) > 0 {
-		args = append(args, "--bookmark", fields[0])
+		opts.Bookmark = fields[0]
 		label += " " + fields[0]
 		okMsg += " " + fields[0]
 	}
 	if len(fields) > 1 {
-		args = append(args, "--remote", fields[1])
+		opts.Remote = fields[1]
 		label += " → " + fields[1]
 		okMsg += " to " + fields[1]
 	}
 	label += "…"
 	r := m.runner
 	return m.busyActionCmd(label, actionSpec{
-		run:   func() error { return r.GitPush(args...) },
+		run:   func() error { return r.Push(opts) },
 		okMsg: okMsg,
 		elevate: func(flag string) func() error {
-			return func() error {
-				return r.GitPush(append(append([]string{}, args...), flag)...)
-			}
+			return func() error { return r.Push(opts, flag) }
 		},
 	})
 }
@@ -3860,7 +3870,7 @@ func (m Model) execBookmark(action, input string) tea.Cmd {
 	okMsg := "bookmark " + action + ": " + input
 	return func() tea.Msg {
 		if err := run(""); err != nil {
-			if flag, reason := jj.DetectElevation(err.Error()); flag != "" {
+			if flag, reason := m.runner.DetectElevation(err.Error()); flag != "" {
 				return actionDoneMsg{
 					err: err,
 					elev: &elevReq{
@@ -3953,7 +3963,7 @@ func (m Model) handleTagKey(msg tea.KeyPressMsg, k string) (tea.Model, tea.Cmd) 
 	case actPush:
 		m.tagMode = false
 		r := m.runner
-		return m.busySimpleCmd("pushing tags…", func() error { return r.GitPushTags() }, "pushed tags")
+		return m.busySimpleCmd("pushing tags…", func() error { return r.PushTags() }, "pushed tags")
 	}
 	return m, nil
 }
@@ -3983,7 +3993,7 @@ func (m Model) execTag(action, input string) tea.Cmd {
 	okMsg := "tag " + action + ": " + input
 	return func() tea.Msg {
 		if err := run(""); err != nil {
-			if flag, reason := jj.DetectElevation(err.Error()); flag != "" {
+			if flag, reason := m.runner.DetectElevation(err.Error()); flag != "" {
 				return actionDoneMsg{
 					err: err,
 					elev: &elevReq{

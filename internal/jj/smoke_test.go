@@ -1,15 +1,29 @@
 package jj
 
-import "testing"
+import (
+	"os"
+	"os/exec"
+	"testing"
+
+	"gojo/internal/vcs"
+)
 
 // TestSmoke exercises the runner against the current jj repo (gojo is itself
-// a jj repo). It validates config loading, log/status parsing, and diffing.
+// a jj repo). It validates repo discovery, log/status parsing, and diffing.
 func TestSmoke(t *testing.T) {
-	cfg, err := LoadConfig()
+	jjPath, err := exec.LookPath("jj")
 	if err != nil {
+		t.Skip("jj not in PATH")
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, backend, err := vcs.FindRoot(cwd)
+	if err != nil || backend != vcs.JJ {
 		t.Skipf("not in a jj repo: %v", err)
 	}
-	r := NewRunner(cfg)
+	r := NewRunner(jjPath, root)
 
 	entries, err := r.Log(20)
 	if err != nil {

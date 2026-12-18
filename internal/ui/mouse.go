@@ -6,7 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
-	"gojo/internal/jj"
+	"gojo/internal/vcs"
 )
 
 // Click behaviour across views: a left-click moves the cursor (or the
@@ -85,7 +85,7 @@ func (m Model) handleThemeClick(mouseY int) (tea.Model, tea.Cmd) {
 // own area (row 0 is the list's padding row); height is that area's height.
 // focus/offset drive the same variable-height windowing renderLog uses.
 // Returns ok=false when the position is on padding or past the last row.
-func logEntryAtContentY(entries []jj.LogEntry, focus, offset, contentY, height int) (int, bool) {
+func logEntryAtContentY(entries []vcs.LogEntry, focus, offset, contentY, height int) (int, bool) {
 	if len(entries) == 0 {
 		return 0, false
 	}
@@ -117,7 +117,7 @@ func isElidedEdgeLine(s string) bool {
 // logEdgeAtContentY maps a content Y to the entry index and edge-line index
 // of the elided "~" edge line under it. Returns ok=false when the position
 // is not on an elided edge line.
-func logEdgeAtContentY(entries []jj.LogEntry, focus, offset, contentY, height int) (entryIdx, edgeIdx int, ok bool) {
+func logEdgeAtContentY(entries []vcs.LogEntry, focus, offset, contentY, height int) (entryIdx, edgeIdx int, ok bool) {
 	if len(entries) == 0 {
 		return 0, 0, false
 	}
@@ -145,7 +145,7 @@ func logEdgeAtContentY(entries []jj.LogEntry, focus, offset, contentY, height in
 
 // logElidedAtContentY reports whether the content line at contentY falls on a
 // "~" elided edge line, returning the owning entry index.
-func logElidedAtContentY(entries []jj.LogEntry, focus, offset, contentY, height int) (int, bool) {
+func logElidedAtContentY(entries []vcs.LogEntry, focus, offset, contentY, height int) (int, bool) {
 	idx, _, ok := logEdgeAtContentY(entries, focus, offset, contentY, height)
 	return idx, ok
 }
@@ -521,7 +521,7 @@ func (m Model) logEdgeAtMouseY(mouseY int) (int, int, bool) {
 // header row or not within a bookmark segment's cell range. contentX is the
 // 0-based terminal X (already excluding the scrollbar, which the caller
 // filters out).
-func bookmarkSegmentAt(entries []jj.LogEntry, focus, offset, contentY, contentX, height int) (name string, entryIdx int, ok bool) {
+func bookmarkSegmentAt(entries []vcs.LogEntry, focus, offset, contentY, contentX, height int) (name string, entryIdx int, ok bool) {
 	_, n, idx, ok2 := refSegmentAt(entries, focus, offset, contentY, contentX, height)
 	if !ok2 {
 		return "", 0, false
@@ -533,7 +533,7 @@ func bookmarkSegmentAt(entries []jj.LogEntry, focus, offset, contentY, contentX,
 // commit's header line, if any. It extends bookmarkSegmentAt to also hit-test
 // tag segments (which follow bookmarks in renderLog's layout). Returns the
 // kind ("bookmark" or "tag"), the ref name, and the entry index.
-func refSegmentAt(entries []jj.LogEntry, focus, offset, contentY, contentX, height int) (kind, name string, entryIdx int, ok bool) {
+func refSegmentAt(entries []vcs.LogEntry, focus, offset, contentY, contentX, height int) (kind, name string, entryIdx int, ok bool) {
 	lineIdx := contentY - 1 // skip the list's top padding row
 	if lineIdx < 0 || contentX < 0 {
 		return "", "", 0, false

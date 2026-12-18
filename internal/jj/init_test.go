@@ -2,6 +2,7 @@ package jj
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -70,7 +71,7 @@ func TestGitInitDirError(t *testing.T) {
 // jj binary: after GitInitDir the directory is a working jj repo, and the
 // colocate flag decides whether a plain top-level .git appears.
 func TestGitInitReal(t *testing.T) {
-	jjPath, err := findBinary("jj")
+	jjPath, err := exec.LookPath("jj")
 	if err != nil {
 		t.Skipf("jj not in PATH: %v", err)
 	}

@@ -10,7 +10,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
-	"gojo/internal/jj"
+	"gojo/internal/config"
+	"gojo/internal/vcs"
 )
 
 // TestDiffWrapLayoutMatchesRender pins the layout's wrap accounting to the
@@ -56,14 +57,14 @@ func TestDiffPanelGeometryMatrix(t *testing.T) {
 
 	smallDiff := "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1,2 +1,2 @@\n-a\n+b\n"
 
-	statusSets := [][]jj.StatusEntry{
+	statusSets := [][]vcs.StatusEntry{
 		nil,
-		{{Path: "a.txt", Status: jj.StatusModified}},
-		{{Path: "a", Status: jj.StatusModified}, {Path: "b", Status: jj.StatusAdded}},
-		func() []jj.StatusEntry {
-			var s []jj.StatusEntry
+		{{Path: "a.txt", Status: vcs.StatusModified}},
+		{{Path: "a", Status: vcs.StatusModified}, {Path: "b", Status: vcs.StatusAdded}},
+		func() []vcs.StatusEntry {
+			var s []vcs.StatusEntry
 			for i := 0; i < 25; i++ {
-				s = append(s, jj.StatusEntry{Path: fmt.Sprintf("dir/file_%d.go", i), Status: jj.StatusModified})
+				s = append(s, vcs.StatusEntry{Path: fmt.Sprintf("dir/file_%d.go", i), Status: vcs.StatusModified})
 			}
 			return s
 		}(),
@@ -79,7 +80,7 @@ func TestDiffPanelGeometryMatrix(t *testing.T) {
 					for _, desc := range descs {
 						rows := renderDiff(raw)
 						m := Model{width: width, height: height, view: viewLog, ready: true}
-						m.entries = []jj.LogEntry{{ChangeID: "abc", CommitID: "def"}}
+						m.entries = []vcs.LogEntry{{ChangeID: "abc", CommitID: "def"}}
 						m.diffOpen = true
 						m.diffIsRevision = true
 						m.diffRev = "abc"
@@ -161,12 +162,12 @@ func TestDiffTabsExpanded(t *testing.T) {
 // terminal here mean the screen scrambles.
 func TestBoundaryScrollbar(t *testing.T) {
 	m := Model{width: 100, height: 30, view: viewLog, ready: true}
-	m.entries = []jj.LogEntry{{ChangeID: "abc", CommitID: "def"}}
+	m.entries = []vcs.LogEntry{{ChangeID: "abc", CommitID: "def"}}
 
 	// 10 status entries + single-line description → headLen = 16.
-	var status []jj.StatusEntry
+	var status []vcs.StatusEntry
 	for i := 0; i < 10; i++ {
-		status = append(status, jj.StatusEntry{Path: fmt.Sprintf("dir/file_%02d.txt", i), Status: jj.StatusModified})
+		status = append(status, vcs.StatusEntry{Path: fmt.Sprintf("dir/file_%02d.txt", i), Status: vcs.StatusModified})
 	}
 
 	// Body rows land in (bodyH-headLen, bodyH]: the body alone fits (no
@@ -235,8 +236,8 @@ func TestLargeDiffLayout(t *testing.T) {
 	}
 	run("describe", "-m", "large changeset with many files\n\nand a multi-line description")
 
-	cfg := jj.Config{JJPath: "jj", RepoRoot: dir}
-	r := jj.NewRunner(cfg)
+	cfg := config.Config{JJPath: "jj", RepoRoot: dir}
+	r := newRepo(cfg)
 
 	m := NewModel()
 	nm, _ := m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})

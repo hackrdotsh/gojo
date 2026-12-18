@@ -60,8 +60,7 @@ func conflictTestRepo(t *testing.T) (*Runner, string) {
 	jjRaw("new", "-m", "merge", leftRev, rightRev)
 	mergeRev := changeID()
 
-	cfg := Config{JJPath: jjPath, RepoRoot: repoDir}
-	return NewRunner(cfg), mergeRev
+	return NewRunner(jjPath, repoDir), mergeRev
 }
 
 func TestConflictRoundTrip(t *testing.T) {

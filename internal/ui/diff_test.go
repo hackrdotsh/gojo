@@ -8,7 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"gojo/internal/jj"
+	"gojo/internal/vcs"
 )
 
 const sampleDiff = `diff --git a/foo.go b/foo.go
@@ -609,7 +609,7 @@ func TestDiffUnchangedReloadKeepsState(t *testing.T) {
 
 	nm, _ := m.Update(diffLoadedMsg{
 		rev:       "abc",
-		status:    []jj.StatusEntry{{Path: "a", Status: jj.StatusModified}},
+		status:    []vcs.StatusEntry{{Path: "a", Status: vcs.StatusModified}},
 		unchanged: true,
 	})
 	m = nm.(Model)
@@ -649,9 +649,9 @@ func TestDiffUnchangedReloadStatusResize(t *testing.T) {
 
 	nm, _ := m.Update(diffLoadedMsg{
 		rev: "abc",
-		status: []jj.StatusEntry{
-			{Path: "a", Status: jj.StatusModified},
-			{Path: "b", Status: jj.StatusAdded},
+		status: []vcs.StatusEntry{
+			{Path: "a", Status: vcs.StatusModified},
+			{Path: "b", Status: vcs.StatusAdded},
 		},
 		unchanged: true,
 	})

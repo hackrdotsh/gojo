@@ -6,7 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"gojo/internal/jj"
+	"gojo/internal/vcs"
 )
 
 func statusStep(t *testing.T, m Model, msg tea.Msg, state string) Model {
@@ -24,7 +24,7 @@ func statusStep(t *testing.T, m Model, msg tea.Msg, state string) Model {
 func TestAIProgramStatus(t *testing.T) {
 	m := NewModel()
 	m.ready = true
-	m.entries = []jj.LogEntry{{ChangeID: "abcd1234"}}
+	m.entries = []vcs.LogEntry{{ChangeID: "abcd1234"}}
 	m = statusStep(t, m, keyPress("D"), "working")
 	if !m.aiLoading["abcd1234"] {
 		t.Fatal("AI key did not start generation")
@@ -83,7 +83,7 @@ func TestBlockedProgramStatus(t *testing.T) {
 	statusStep(t, m, keyPress("n"), "idle")
 
 	m = NewModel()
-	m = statusStep(t, m, bootMsg{err: jj.ErrNoRepo}, "blocked")
+	m = statusStep(t, m, bootMsg{err: vcs.ErrNoRepo}, "blocked")
 	if m.programReport.Kind != "question" {
 		t.Fatal("missing question kind")
 	}
@@ -95,7 +95,7 @@ func TestBlockedProgramStatus(t *testing.T) {
 func TestProgramStatusSerialization(t *testing.T) {
 	m := NewModel()
 	m.ready = true
-	m.entries = []jj.LogEntry{{ChangeID: "abcd1234"}}
+	m.entries = []vcs.LogEntry{{ChangeID: "abcd1234"}}
 	next, _ := m.Update(keyPress("D"))
 	m = next.(Model)
 	if !m.programWriting || m.programSent.State != "working" {

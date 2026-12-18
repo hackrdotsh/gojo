@@ -7,7 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"gojo/internal/jj"
+	"gojo/internal/config"
 )
 
 // themeBootModel boots headlessly with a small theme list (no jj repo needed:
@@ -25,8 +25,8 @@ func themeBootModel(t *testing.T, cfgTheme string, themes []Theme) Model {
 	return m
 }
 
-func jjConfigForTheme(theme string) jj.Config {
-	return jj.Config{Theme: theme}
+func jjConfigForTheme(theme string) config.Config {
+	return config.Config{Theme: theme}
 }
 
 func TestThemeBootAppliesConfig(t *testing.T) {

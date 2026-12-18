@@ -7,7 +7,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 
-	"gojo/internal/jj"
+	"gojo/internal/vcs"
 )
 
 // searchResult is one matched revision from the fzf-style search. The per-field
@@ -30,7 +30,7 @@ type searchResult struct {
 // ID, commit ID, description (subject), author email, bookmark names, git tags,
 // workspace names, and the divergent label. The best score across all matched
 // fields is used for ranking.
-func matchEntry(query string, e jj.LogEntry) (searchResult, bool) {
+func matchEntry(query string, e vcs.LogEntry) (searchResult, bool) {
 	if query == "" {
 		return searchResult{}, true
 	}

@@ -1,10 +1,13 @@
 package ui
 
 import (
-	tea "charm.land/bubbletea/v2"
-	"gojo/internal/jj"
 	"strings"
 	"testing"
+
+	tea "charm.land/bubbletea/v2"
+
+	"gojo/internal/config"
+	"gojo/internal/vcs"
 )
 
 func bookmarkTestModel() Model {
@@ -13,7 +16,7 @@ func bookmarkTestModel() Model {
 		width:  100,
 		height: 30,
 		view:   viewLog,
-		entries: []jj.LogEntry{
+		entries: []vcs.LogEntry{
 			{ChangeID: "aaaa0000", CommitID: "c0ffee01", Subject: "first", Bookmarks: []string{"main"}},
 			{ChangeID: "bbbb1111", CommitID: "c0ffee02", Subject: "second"},
 			{ChangeID: "cccc2222", CommitID: "c0ffee03", Subject: "third"},
@@ -81,7 +84,7 @@ func TestBookmarkDragReleaseOnSameCommitNoOp(t *testing.T) {
 
 func TestBookmarkDragReleaseOnDifferentCommitProducesCmd(t *testing.T) {
 	m := bookmarkTestModel()
-	m.runner = jj.NewRunner(jj.Config{})
+	m.runner = newRepo(config.Config{})
 	y0 := contentTopBarHeight + 1
 	m2, _ := m.Update(leftClick(24, y0))
 	m = m2.(Model)

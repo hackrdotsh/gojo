@@ -6,7 +6,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
-	"gojo/internal/jj"
+	"gojo/internal/vcs"
 )
 
 // lineIndex returns the index of the first rendered line containing sub, or -1.
@@ -25,7 +25,7 @@ func lineIndex(lines []string, sub string) int {
 func TestRenderLogElidedPlacement(t *testing.T) {
 	// Mirrors `jj log -r 'base | D | M | @'`: the elided row sits between D's
 	// body and base's header, so parseLog attaches it to D as an edge line.
-	entries := []jj.LogEntry{
+	entries := []vcs.LogEntry{
 		{ChangeID: "topaaaaa", HeaderPrefix: "@  ", BodyPrefix: "│  ", Subject: "top"},
 		{ChangeID: "mergeaaa", HeaderPrefix: "○  ", BodyPrefix: "│  ", Subject: "MERGE"},
 		{ChangeID: "dddddddd", HeaderPrefix: "○  ", BodyPrefix: "│  ", Subject: "D",
@@ -55,17 +55,17 @@ func TestRenderLogElidedPlacement(t *testing.T) {
 // and are never clipped, even when authors/bookmarks are wider than the
 // terminal.
 func TestRenderLogMarkersSurviveClipping(t *testing.T) {
-	dest := jj.LogEntry{
+	dest := vcs.LogEntry{
 		ChangeID: "destdest", CommitID: "c0ffee01",
 		Authors:      strings.Repeat("longauthor", 12), // far wider than the view
 		Bookmarks:    []string{"main", strings.Repeat("b", 30)},
 		HeaderPrefix: "○  ", BodyPrefix: "│  ", Subject: "dest",
 	}
-	src := jj.LogEntry{
+	src := vcs.LogEntry{
 		ChangeID: "srccsrcc", CommitID: "c0ffee02",
 		HeaderPrefix: "@  ", BodyPrefix: "│  ", Subject: "src",
 	}
-	entries := []jj.LogEntry{src, dest}
+	entries := []vcs.LogEntry{src, dest}
 
 	plain := func(lines []string) string {
 		return ansi.Strip(strings.Join(lines, "\n"))
@@ -112,7 +112,7 @@ func TestRenderLogMarkersSurviveClipping(t *testing.T) {
 
 	// With a scrollbar (more entries than fit), the marker still ends the
 	// content, with only the bar's gap+glyph following it.
-	many := make([]jj.LogEntry, 0, 20)
+	many := make([]vcs.LogEntry, 0, 20)
 	for i := 0; i < 20; i++ {
 		many = append(many, dest)
 	}
@@ -132,7 +132,7 @@ func TestRenderLogMarkersSurviveClipping(t *testing.T) {
 }
 
 func TestRenderLogWorkspaceLabels(t *testing.T) {
-	entries := []jj.LogEntry{{
+	entries := []vcs.LogEntry{{
 		ChangeID: "abcdefgh", CommitID: "12345678", Authors: "me@example.com",
 		HeaderPrefix: "@  ", BodyPrefix: "│  ", Subject: "workspace change",
 		Workspaces: []string{"default", "feature"},
@@ -144,7 +144,7 @@ func TestRenderLogWorkspaceLabels(t *testing.T) {
 }
 
 func TestDivergentLogRefHit(t *testing.T) {
-	entries := []jj.LogEntry{{
+	entries := []vcs.LogEntry{{
 		ChangeID: "abcdefgh", CommitID: "12345678", Authors: "me@example.com",
 		HeaderPrefix: "○ ", Date: "2026-09-27", IsDivergent: true,
 		Bookmarks: []string{"keep-me"}, Tags: []string{"v2"},

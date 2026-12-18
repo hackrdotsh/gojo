@@ -8,7 +8,7 @@ import (
 
 func TestWorkspaceCommands(t *testing.T) {
 	jjPath, argsFile := recordArgsJJ(t)
-	r := NewRunner(Config{JJPath: jjPath, RepoRoot: t.TempDir()})
+	r := NewRunner(jjPath, t.TempDir())
 
 	if err := r.WorkspaceAdd("-next tree", "next", "main", "dev"); err != nil {
 		t.Fatal(err)
@@ -48,7 +48,7 @@ func TestWorkspaceCommands(t *testing.T) {
 }
 
 func TestWorkspaceCommandValidation(t *testing.T) {
-	r := NewRunner(Config{})
+	r := NewRunner("", "")
 	if err := r.WorkspaceAdd("", ""); err == nil {
 		t.Fatal("WorkspaceAdd accepted an empty destination")
 	}
@@ -68,7 +68,7 @@ func TestWorkspaceList(t *testing.T) {
 	if err := os.WriteFile(jjPath, []byte(body), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	r := NewRunner(Config{JJPath: jjPath, RepoRoot: dir})
+	r := NewRunner(jjPath, dir)
 	got, err := r.WorkspaceList()
 	if err != nil {
 		t.Fatal(err)

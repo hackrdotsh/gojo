@@ -3,7 +3,7 @@ package ui
 import (
 	"strings"
 
-	"gojo/internal/jj"
+	"gojo/internal/vcs"
 )
 
 // scrollbarWidth is the number of columns reserved for the scrollbar track.
@@ -11,11 +11,11 @@ import (
 // scrolling.
 const scrollbarWidth = 2
 
-func commitLines(e jj.LogEntry) int { return 2 + len(e.EdgeLines) }
+func commitLines(e vcs.LogEntry) int { return 2 + len(e.EdgeLines) }
 
 // refreshedEntryIndex preserves the exact version when rows move. Follow a
 // rewrite only for an unambiguous change, never a sibling divergent version.
-func refreshedEntryIndex(entries []jj.LogEntry, previous *jj.LogEntry) int {
+func refreshedEntryIndex(entries []vcs.LogEntry, previous *vcs.LogEntry) int {
 	if previous == nil {
 		return -1
 	}
@@ -42,7 +42,7 @@ func refreshedEntryIndex(entries []jj.LogEntry, previous *jj.LogEntry) int {
 // entryAtLine returns the index of the entry whose content lines contain the
 // given absolute line number (0-based). Used to map a scrollbar drag position
 // back to a commit index for cursor-driven views like the log.
-func entryAtLine(entries []jj.LogEntry, line int) int {
+func entryAtLine(entries []vcs.LogEntry, line int) int {
 	if len(entries) == 0 {
 		return 0
 	}
@@ -90,7 +90,7 @@ type bookmarkDragView struct {
 
 // logWindow computes the visible [off, end) range of commits for the given
 // cursor, prior offset, and available line budget (variable-height commits).
-func logWindow(entries []jj.LogEntry, cursor, offset, availableLines int) (int, int) {
+func logWindow(entries []vcs.LogEntry, cursor, offset, availableLines int) (int, int) {
 	off := offset
 	if cursor < off {
 		off = cursor
@@ -143,7 +143,7 @@ func scrollbarThumb(total, firstVis, visLines, trackH int) (int, int) {
 // renderLog produces up to height lines for the commit log. The content area
 // gets a subtle panel background, and a scrollbar indicator on the right edge
 // shows position when the log overflows.
-func renderLog(width, height int, entries []jj.LogEntry, cursor, offset, edgeCursor int, aiLoading map[string]bool, spinnerFrame int, rb rebaseView, sq squashView, bd bookmarkDragView, hoverIdx, hoverEdgeIdx int, hoverRefName, hoverRefKind string) []string {
+func renderLog(width, height int, entries []vcs.LogEntry, cursor, offset, edgeCursor int, aiLoading map[string]bool, spinnerFrame int, rb rebaseView, sq squashView, bd bookmarkDragView, hoverIdx, hoverEdgeIdx int, hoverRefName, hoverRefKind string) []string {
 	if len(entries) == 0 {
 		return padLines([]string{bgRow(width, colPanel, seg{text: "  no revisions found", fg: colTextMuted})}, height, width)
 	}

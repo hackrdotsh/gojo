@@ -8,7 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"gojo/internal/jj"
+	"gojo/internal/vcs"
 )
 
 func TestFilePickerAlphanumericsStartFuzzySearch(t *testing.T) {
@@ -58,7 +58,7 @@ func TestActiveFileFuzzySearchAcceptsShortcutLetters(t *testing.T) {
 // TestAnnotateToDiffRows verifies that annotate lines are converted to
 // context-style diff rows with single line numbers and tab expansion.
 func TestAnnotateToDiffRows(t *testing.T) {
-	lines := []jj.AnnotateLine{
+	lines := []vcs.AnnotateLine{
 		{ChangeID: "abc", LineNo: 1, Text: "package main"},
 		{ChangeID: "abc", LineNo: 2, Text: ""},
 		{ChangeID: "def", LineNo: 3, Text: "\tfunc main() {}"},
@@ -91,7 +91,7 @@ func TestAnnotateToDiffRows(t *testing.T) {
 // file path title, the blame head with commit info, line numbers, and source
 // content — and produces exactly the requested height.
 func TestFileModeRendering(t *testing.T) {
-	lines := []jj.AnnotateLine{
+	lines := []vcs.AnnotateLine{
 		{ChangeID: "mwqwmwpp", CommitID: "b2fe214a", Author: "hackr@hackr.sh", LineNo: 1, Description: "Rewrite gojo", Text: "package main"},
 		{ChangeID: "mwqwmwpp", CommitID: "b2fe214a", Author: "hackr@hackr.sh", LineNo: 2, Description: "Rewrite gojo", Text: ""},
 		{ChangeID: "kxmyusxx", CommitID: "aa0100ff", Author: "al@ice.gg", LineNo: 3, Description: "add main", Text: "func main() {}"},
@@ -129,7 +129,7 @@ func TestFileModeRendering(t *testing.T) {
 // TestFileModeCursorBar verifies that the cursor bar (┃) is highlighted in
 // yellow on the cursor line and invisible (panel-coloured) on other lines.
 func TestFileModeCursorBar(t *testing.T) {
-	lines := []jj.AnnotateLine{
+	lines := []vcs.AnnotateLine{
 		{ChangeID: "a", LineNo: 1, Text: "line1"},
 		{ChangeID: "a", LineNo: 2, Text: "line2"},
 		{ChangeID: "a", LineNo: 3, Text: "line3"},
@@ -156,9 +156,9 @@ func TestFileModeCursorBar(t *testing.T) {
 // TestFileModeStickyBlameHead verifies the blame header stays visible when
 // scrolled to the bottom of a long file.
 func TestFileModeStickyBlameHead(t *testing.T) {
-	var lines []jj.AnnotateLine
+	var lines []vcs.AnnotateLine
 	for i := 0; i < 100; i++ {
-		lines = append(lines, jj.AnnotateLine{ChangeID: "abc", LineNo: i + 1, Text: "line" + strconv.Itoa(i+1)})
+		lines = append(lines, vcs.AnnotateLine{ChangeID: "abc", LineNo: i + 1, Text: "line" + strconv.Itoa(i+1)})
 	}
 	rows := annotateToDiffRows(lines, nil)
 	digits := lineDigits(len(lines))
@@ -187,7 +187,7 @@ func TestFileModeStickyBlameHead(t *testing.T) {
 // TestFileModeSectionColors verifies that different change IDs produce
 // different section backgrounds on the diff rows.
 func TestFileModeSectionColors(t *testing.T) {
-	lines := []jj.AnnotateLine{
+	lines := []vcs.AnnotateLine{
 		{ChangeID: "aaa", LineNo: 1, Text: "a1"},
 		{ChangeID: "aaa", LineNo: 2, Text: "a2"},
 		{ChangeID: "bbb", LineNo: 3, Text: "b1"},

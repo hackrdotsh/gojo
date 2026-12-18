@@ -1,5 +1,5 @@
-// Package jj wraps the jj (Jujutsu VCS) CLI: command execution, output
-// parsing, configuration loading, and AI-assisted commit messages.
+// Package jj implements vcs.Repo with the jj (Jujutsu) CLI: command
+// execution and output parsing.
 package jj
 
 import (
@@ -12,6 +12,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"gojo/internal/vcs"
 )
 
 // logTemplate is a two-line jj template using a \x01 marker byte to separate
@@ -20,69 +22,49 @@ const logTemplate = `"\x01" ++ change_id.short(8) ++ "|" ++ change_id.shortest()
 
 const workspaceTemplate = `"{" ++ "\"name\":" ++ json(name) ++ ",\"root\":" ++ if(root, json(root.absolute()), "null") ++ ",\"change_id\":" ++ json(target.change_id()) ++ ",\"commit_id\":" ++ json(target.commit_id()) ++ "}\n"`
 
-// LogEntry is one commit in the log, plus the surrounding graph rendering.
-type LogEntry struct {
-	ChangeID          string
-	ChangeIDPrefixLen int
-	CommitID          string
-	CommitIDPrefixLen int
-	Authors           string
-	Date              string
-	Subject           string
-	Bookmarks         []string
-	Tags              []string
-	Workspaces        []string
-	IsWorkingCopy     bool
-	IsImmutable       bool
-	IsDivergent       bool
-	HasConflict       bool
-	HeaderPrefix      string
-	BodyPrefix        string
-	EdgeLines         []string
-}
-
-// StatusKind enumerates working-copy / diff file statuses.
-type StatusKind int
-
-const (
-	StatusModified StatusKind = iota
-	StatusAdded
-	StatusRemoved
-	StatusConflicted
-)
-
-// StatusEntry is a single changed file.
-type StatusEntry struct {
-	Path   string
-	Status StatusKind
-}
-
-// Workspace is a working copy attached to the repository. Root is empty when
-// jj knows the workspace name but its directory no longer resolves.
-type Workspace struct {
-	Name     string `json:"name"`
-	Root     string `json:"root"`
-	ChangeID string `json:"change_id"`
-	CommitID string `json:"commit_id"`
-}
-
 // Runner executes jj commands inside a repository.
 type Runner struct {
-	cfg Config
+	jjPath string
+	root   string
 }
 
-// NewRunner builds a Runner from resolved config.
-func NewRunner(cfg Config) *Runner {
-	return &Runner{cfg: cfg}
+var _ vcs.Repo = (*Runner)(nil)
+
+// NewRunner builds a Runner that runs the jj binary at jjPath in root.
+func NewRunner(jjPath, root string) *Runner {
+	return &Runner{jjPath: jjPath, root: root}
 }
 
-// Config returns the runner's configuration.
-func (r *Runner) Config() Config { return r.cfg }
+func (r *Runner) Backend() vcs.Backend { return vcs.JJ }
+
+func (r *Runner) Root() string { return r.root }
+
+func (r *Runner) AtRoot(root string) vcs.Repo { return NewRunner(r.jjPath, root) }
+
+func (r *Runner) DetectElevation(errText string) (flag, reason string) {
+	return DetectElevation(errText)
+}
+
+// DescribeCommand runs `jj describe`, which opens $EDITOR.
+func (r *Runner) DescribeCommand(rev string, extra ...string) (*exec.Cmd, error) {
+	return r.command(appendExtra([]string{"describe", "-r", rev}, extra)...), nil
+}
+
+// SquashCommand runs `jj squash`, which opens $EDITOR when both revisions
+// have a description.
+func (r *Runner) SquashCommand(from, into string) (*exec.Cmd, error) {
+	return r.command("squash", "--from", from, "--into", into), nil
+}
+
+func (r *Runner) command(args ...string) *exec.Cmd {
+	cmd := exec.Command(r.jjPath, args...)
+	cmd.Dir = r.root
+	return cmd
+}
 
 // run executes jj with the given args in the repo directory, returning stdout.
 func (r *Runner) run(args ...string) (string, error) {
-	cmd := exec.Command(r.cfg.JJPath, args...)
-	cmd.Dir = r.cfg.RepoRoot
+	cmd := r.command(args...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -125,7 +107,7 @@ func GitInitDir(jjPath, dir string, colocate bool) error {
 
 // Log returns commits for jj's default revset, newest first, with graph
 // data. A non-positive limit defaults to 50.
-func (r *Runner) Log(limit int) ([]LogEntry, error) {
+func (r *Runner) Log(limit int) ([]vcs.LogEntry, error) {
 	if limit <= 0 {
 		limit = 50
 	}
@@ -141,7 +123,7 @@ func (r *Runner) Log(limit int) ([]LogEntry, error) {
 // in memory. (jj 0.41 has no --skip flag and revsets have no offset operator,
 // so true server-side pagination isn't available; rendering is windowed by the
 // caller, so only visible rows are styled.)
-func (r *Runner) LogRevset(revset string, limit int) ([]LogEntry, error) {
+func (r *Runner) LogRevset(revset string, limit int) ([]vcs.LogEntry, error) {
 	args := []string{"log", "--color", "never", "-T", logTemplate}
 	if limit > 0 {
 		args = append(args, "-n", fmt.Sprint(limit))
@@ -157,7 +139,7 @@ func (r *Runner) LogRevset(revset string, limit int) ([]LogEntry, error) {
 }
 
 // Status returns the working-copy changed files.
-func (r *Runner) Status() ([]StatusEntry, error) {
+func (r *Runner) Status() ([]vcs.StatusEntry, error) {
 	out, err := r.run("status")
 	if err != nil {
 		return nil, err
@@ -175,7 +157,7 @@ func (r *Runner) Diff(rev string) (string, error) {
 }
 
 // DiffSummary returns the changed-file summary for a revision.
-func (r *Runner) DiffSummary(rev string) ([]StatusEntry, error) {
+func (r *Runner) DiffSummary(rev string) ([]vcs.StatusEntry, error) {
 	out, err := r.run("diff", "--summary", "-r", rev)
 	if err != nil {
 		return nil, err
@@ -219,16 +201,6 @@ func (r *Runner) CommitID(rev string) (string, error) {
 // preserved.
 const annotateTemplate = `commit.change_id().short(8) ++ "|" ++ commit.commit_id().short(8) ++ "|" ++ commit.author().email() ++ "|" ++ line_number ++ "|" ++ commit.description().first_line() ++ "\x01" ++ content`
 
-// AnnotateLine is one line of a file plus the commit that last touched it.
-type AnnotateLine struct {
-	ChangeID    string
-	CommitID    string
-	Author      string
-	LineNo      int
-	Description string // first line of the commit message (may be empty)
-	Text        string
-}
-
 // FileList lists the tracked files in the working-copy revision (@).
 func (r *Runner) FileList() ([]string, error) {
 	out, err := r.run("file", "list")
@@ -246,7 +218,7 @@ func (r *Runner) FileList() ([]string, error) {
 }
 
 // FileAnnotate returns per-line blame for a file at a revision ("" = @).
-func (r *Runner) FileAnnotate(path, rev string) ([]AnnotateLine, error) {
+func (r *Runner) FileAnnotate(path, rev string) ([]vcs.AnnotateLine, error) {
 	args := []string{"file", "annotate", "-T", annotateTemplate}
 	if rev != "" {
 		args = append(args, "-r", rev)
@@ -262,7 +234,7 @@ func (r *Runner) FileAnnotate(path, rev string) ([]AnnotateLine, error) {
 // FileLog returns the commit log restricted to revisions that touched path.
 // revset defaults to "all()". The path filters the revset down to touching
 // commits. limit <= 0 streams every matching revision.
-func (r *Runner) FileLog(path, revset string, limit int) ([]LogEntry, error) {
+func (r *Runner) FileLog(path, revset string, limit int) ([]vcs.LogEntry, error) {
 	if revset == "" {
 		revset = "all()"
 	}
@@ -320,7 +292,7 @@ func (r *Runner) New(rev string, extra ...string) error {
 
 // WorkingCopyEntry returns the log entry for the working copy (@). Used after
 // `jj new` to discover the newly created revision's change/commit IDs.
-func (r *Runner) WorkingCopyEntry() (*LogEntry, error) {
+func (r *Runner) WorkingCopyEntry() (*vcs.LogEntry, error) {
 	out, err := r.run("log", "-r", "@", "--no-graph", "-T", logTemplate, "--color", "never")
 	if err != nil {
 		return nil, err
@@ -366,17 +338,17 @@ func (r *Runner) Redo() error {
 }
 
 // WorkspaceList returns every workspace attached to the repository.
-func (r *Runner) WorkspaceList() ([]Workspace, error) {
+func (r *Runner) WorkspaceList() ([]vcs.Workspace, error) {
 	out, err := r.run("workspace", "list", "--ignore-working-copy", "--color", "never", "-T", workspaceTemplate)
 	if err != nil {
 		return nil, err
 	}
-	var workspaces []Workspace
+	var workspaces []vcs.Workspace
 	for _, line := range strings.Split(out, "\n") {
 		if strings.TrimSpace(line) == "" {
 			continue
 		}
-		var workspace Workspace
+		var workspace vcs.Workspace
 		if err := json.Unmarshal([]byte(line), &workspace); err != nil {
 			return nil, fmt.Errorf("parse jj workspace list: %w", err)
 		}
@@ -552,27 +524,37 @@ func (r *Runner) TagDelete(name string, extra ...string) error {
 	return err
 }
 
-// GitPushTags pushes all local tags to the default remote. jj ≥ 0.44 pushes
+// PushTags pushes all local tags to the default remote. jj ≥ 0.44 pushes
 // tags natively: "--tag *" pushes every local tag (new ones are auto-tracked
 // on push); an up-to-date remote — or no tags at all — is a no-op. Tag
 // deletions are deliberately not pushed (same semantics as git push --tags).
-func (r *Runner) GitPushTags() error {
+func (r *Runner) PushTags() error {
 	_, err := r.run("git", "push", "--tag", "*")
 	return err
 }
 
-// GitFetch fetches from the git remote. Extra flags are appended for elevation
+// Fetch fetches from the git remote. Extra flags are appended for elevation
 // retries.
-func (r *Runner) GitFetch(extra ...string) error {
+func (r *Runner) Fetch(extra ...string) error {
 	args := appendExtra([]string{"git", "fetch"}, extra)
 	_, err := r.run(args...)
 	return err
 }
 
-// GitPush pushes to the git remote. Extra flags are appended for elevation
+// Push pushes to the git remote. Extra flags are appended for elevation
 // retries.
-func (r *Runner) GitPush(extra ...string) error {
-	args := appendExtra([]string{"git", "push"}, extra)
+func (r *Runner) Push(opts vcs.PushOptions, extra ...string) error {
+	args := []string{"git", "push"}
+	if opts.Bookmark != "" {
+		args = append(args, "--bookmark", opts.Bookmark)
+	}
+	if opts.Tag != "" {
+		args = append(args, "--tag", opts.Tag)
+	}
+	if opts.Remote != "" {
+		args = append(args, "--remote", opts.Remote)
+	}
+	args = appendExtra(args, extra)
 	_, err := r.run(args...)
 	return err
 }
@@ -652,8 +634,7 @@ func (r *Runner) SplitInteractive(rev, toolPath, intermediateDir string, oldPath
 	args = append(args, "split", "-r", rev, "--interactive", "--tool", "gojo-split", "-m", "")
 	args = appendExtra(args, extra)
 
-	cmd := exec.Command(r.cfg.JJPath, args...)
-	cmd.Dir = r.cfg.RepoRoot
+	cmd := r.command(args...)
 	cmd.Env = os.Environ()
 	cmd.Env = append(cmd.Env, "GOJO_INTERMEDIATE="+intermediateDir)
 	if len(oldPaths) > 0 {
@@ -692,18 +673,10 @@ func parseSplitSelected(out string) string {
 
 // ── Conflict resolution ─────────────────────────────────────────────────────
 
-// ConflictEntry is one conflicted path from `jj resolve --list`.
-type ConflictEntry struct {
-	Path string
-	// Sides is the conflict arity (2 for a normal two-sided conflict).
-	// Only 2-sided conflicts can be fed to a merge tool.
-	Sides int
-}
-
 // Conflicts lists the conflicted paths at a revision ("" = @). Returns nil
 // when the revision has no conflicts (jj exits non-zero with "No conflicts
 // found at this revision" in that case, which is not an error for us).
-func (r *Runner) Conflicts(rev string) ([]ConflictEntry, error) {
+func (r *Runner) Conflicts(rev string) ([]vcs.ConflictEntry, error) {
 	args := []string{"resolve", "--list"}
 	if rev != "" {
 		args = append(args, "-r", rev)
@@ -716,14 +689,6 @@ func (r *Runner) Conflicts(rev string) ([]ConflictEntry, error) {
 		return nil, err
 	}
 	return parseConflicts(out), nil
-}
-
-// ConflictSides holds the three full file versions jj materializes for a
-// 3-way merge tool: side #1 (left), the merge base, and side #2 (right).
-type ConflictSides struct {
-	Left  string
-	Base  string
-	Right string
 }
 
 // mergeToolConfig renders the --config args that register a throwaway merge
@@ -745,16 +710,16 @@ func mergeToolConfig(program string) []string {
 // FetchConflictSides treats the jj invocation as failed only when the marker
 // is absent (e.g. the conflict is of a kind jj won't feed to a merge tool,
 // like a symlink/modify conflict).
-func (r *Runner) FetchConflictSides(rev, path string) (ConflictSides, error) {
+func (r *Runner) FetchConflictSides(rev, path string) (vcs.ConflictSides, error) {
 	tmpDir, err := os.MkdirTemp("", "gojo-conflict-*")
 	if err != nil {
-		return ConflictSides{}, err
+		return vcs.ConflictSides{}, err
 	}
 	defer os.RemoveAll(tmpDir)
 
 	toolPath := filepath.Join(tmpDir, "gojo-probe.sh")
 	if err := os.WriteFile(toolPath, []byte(conflictProbeScript), 0755); err != nil {
-		return ConflictSides{}, err
+		return vcs.ConflictSides{}, err
 	}
 
 	args := []string{}
@@ -767,8 +732,7 @@ func (r *Runner) FetchConflictSides(rev, path string) (ConflictSides, error) {
 	}
 	args = append(args, path)
 
-	cmd := exec.Command(r.cfg.JJPath, args...)
-	cmd.Dir = r.cfg.RepoRoot
+	cmd := r.command(args...)
 	cmd.Env = append(os.Environ(), "GOJO_PROBE_OUT="+tmpDir)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -780,14 +744,14 @@ func (r *Runner) FetchConflictSides(rev, path string) (ConflictSides, error) {
 		if msg == "" {
 			msg = "merge tool was not invoked"
 		}
-		return ConflictSides{}, fmt.Errorf("jj resolve %s: %s", path, msg)
+		return vcs.ConflictSides{}, fmt.Errorf("jj resolve %s: %s", path, msg)
 	}
 
 	read := func(name string) string {
 		b, _ := os.ReadFile(filepath.Join(tmpDir, name))
 		return string(b)
 	}
-	return ConflictSides{Left: read("left"), Base: read("base"), Right: read("right")}, nil
+	return vcs.ConflictSides{Left: read("left"), Base: read("base"), Right: read("right")}, nil
 }
 
 // Resolve applies a pre-computed resolution to one conflicted path at rev
@@ -824,8 +788,7 @@ func (r *Runner) Resolve(rev, path, resolved string, extra ...string) error {
 	args = append(args, path)
 	args = appendExtra(args, extra)
 
-	cmd := exec.Command(r.cfg.JJPath, args...)
-	cmd.Dir = r.cfg.RepoRoot
+	cmd := r.command(args...)
 	cmd.Env = append(os.Environ(), "GOJO_RESOLVED="+resolvedPath)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -895,7 +858,7 @@ type parsedLine struct {
 	isData bool
 }
 
-func parseLog(raw string) []LogEntry {
+func parseLog(raw string) []vcs.LogEntry {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return nil
@@ -914,7 +877,7 @@ func parseLog(raw string) []LogEntry {
 		}
 	}
 
-	var entries []LogEntry
+	var entries []vcs.LogEntry
 	var pendingEdges []string
 
 	for i := 0; i < len(parsed); {
@@ -960,7 +923,7 @@ func parseLog(raw string) []LogEntry {
 			workspaces = strings.Split(fields[11], ",")
 		}
 
-		entry := LogEntry{
+		entry := vcs.LogEntry{
 			HeaderPrefix:      p.prefix,
 			ChangeID:          fields[0],
 			ChangeIDPrefixLen: len(fields[1]),
@@ -996,8 +959,8 @@ func parseLog(raw string) []LogEntry {
 	return entries
 }
 
-func parseAnnotate(raw string) []AnnotateLine {
-	var lines []AnnotateLine
+func parseAnnotate(raw string) []vcs.AnnotateLine {
+	var lines []vcs.AnnotateLine
 	for _, rec := range strings.Split(raw, "\n") {
 		// Each record carries its source line's own trailing newline, so
 		// splitting on "\n" yields one record per element (plus a trailing ""
@@ -1018,7 +981,7 @@ func parseAnnotate(raw string) []AnnotateLine {
 			continue
 		}
 		ln, _ := strconv.Atoi(fields[3])
-		lines = append(lines, AnnotateLine{
+		lines = append(lines, vcs.AnnotateLine{
 			ChangeID:    fields[0],
 			CommitID:    fields[1],
 			Author:      fields[2],
@@ -1036,8 +999,8 @@ func parseAnnotate(raw string) []AnnotateLine {
 // from the right (paths may themselves contain spaces).
 var conflictListRe = regexp.MustCompile(`\s+(\d+)-sided conflict\s*$`)
 
-func parseConflicts(raw string) []ConflictEntry {
-	var entries []ConflictEntry
+func parseConflicts(raw string) []vcs.ConflictEntry {
+	var entries []vcs.ConflictEntry
 	for _, line := range strings.Split(raw, "\n") {
 		m := conflictListRe.FindStringSubmatchIndex(line)
 		if m == nil {
@@ -1048,13 +1011,13 @@ func parseConflicts(raw string) []ConflictEntry {
 			continue
 		}
 		n, _ := strconv.Atoi(line[m[2]:m[3]])
-		entries = append(entries, ConflictEntry{Path: path, Sides: n})
+		entries = append(entries, vcs.ConflictEntry{Path: path, Sides: n})
 	}
 	return entries
 }
 
-func parseStatus(raw string) []StatusEntry {
-	var entries []StatusEntry
+func parseStatus(raw string) []vcs.StatusEntry {
+	var entries []vcs.StatusEntry
 	for _, line := range strings.Split(raw, "\n") {
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" {
@@ -1073,13 +1036,13 @@ func parseStatus(raw string) []StatusEntry {
 		}
 		switch statusChar {
 		case 'M':
-			entries = append(entries, StatusEntry{Path: path, Status: StatusModified})
+			entries = append(entries, vcs.StatusEntry{Path: path, Status: vcs.StatusModified})
 		case 'A':
-			entries = append(entries, StatusEntry{Path: path, Status: StatusAdded})
+			entries = append(entries, vcs.StatusEntry{Path: path, Status: vcs.StatusAdded})
 		case 'D':
-			entries = append(entries, StatusEntry{Path: path, Status: StatusRemoved})
+			entries = append(entries, vcs.StatusEntry{Path: path, Status: vcs.StatusRemoved})
 		case 'C':
-			entries = append(entries, StatusEntry{Path: path, Status: StatusConflicted})
+			entries = append(entries, vcs.StatusEntry{Path: path, Status: vcs.StatusConflicted})
 		}
 	}
 	return entries

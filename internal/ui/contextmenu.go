@@ -6,6 +6,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"gojo/internal/vcs"
 )
 
 // hoverState tracks the item currently under the mouse for visual hover
@@ -768,11 +770,11 @@ func (m Model) refContextMenuItems() []contextMenuItem {
 		}
 		if ref.kind == "bookmark" {
 			return m.busySimpleCmd("pushing "+ref.name+"…",
-				func() error { return r.GitPush("--bookmark", ref.name) },
+				func() error { return r.Push(vcs.PushOptions{Bookmark: ref.name}) },
 				"pushed "+ref.name)
 		}
 		return m.busySimpleCmd("pushing tag "+ref.name+"…",
-			func() error { return r.GitPush("--tag", ref.name) },
+			func() error { return r.Push(vcs.PushOptions{Tag: ref.name}) },
 			"pushed tag "+ref.name)
 	}))
 

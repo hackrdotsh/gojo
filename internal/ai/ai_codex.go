@@ -1,4 +1,4 @@
-package jj
+package ai
 
 import (
 	"bytes"
@@ -16,7 +16,7 @@ import (
 // refresh. A private working directory avoids loading the repository's agent
 // instructions, and the final-message file keeps progress output out of the
 // commit description. Each generation has its own directory for concurrent use.
-func (r *Runner) codexDescribe(ctx context.Context, prompt string) (string, error) {
+func codexDescribe(ctx context.Context, model, prompt string) (string, error) {
 	codex, err := exec.LookPath("codex")
 	if err != nil {
 		return "", errors.New("Codex not found in PATH. Install Codex CLI, then run codex login and sign in with ChatGPT")
@@ -32,8 +32,8 @@ func (r *Runner) codexDescribe(ctx context.Context, prompt string) (string, erro
 		"--sandbox", "read-only", "--color", "never",
 		"--output-last-message", output,
 	}
-	if r.cfg.AIModel != "" {
-		args = append(args, "--model", r.cfg.AIModel)
+	if model != "" {
+		args = append(args, "--model", model)
 	}
 	args = append(args, "-")
 	cmd := exec.CommandContext(ctx, codex, args...)

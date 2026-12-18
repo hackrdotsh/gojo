@@ -20,7 +20,7 @@ import (
 	_ "golang.org/x/image/tiff"
 	_ "golang.org/x/image/webp"
 
-	"gojo/internal/jj"
+	"gojo/internal/vcs"
 )
 
 const imageHeight = 12
@@ -107,7 +107,7 @@ func decodeImage(data []byte) imageSide {
 	return imageSide{id: id, png: buf.Bytes(), label: label}
 }
 
-func loadImageSide(r *jj.Runner, rev, path string) imageSide {
+func loadImageSide(r vcs.Repo, rev, path string) imageSide {
 	data, err := r.ImageFile(rev, path)
 	if err != nil {
 		return imageSide{err: "cannot read image: " + err.Error()}

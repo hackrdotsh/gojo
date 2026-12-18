@@ -10,7 +10,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"gojo/internal/jj"
+	"gojo/internal/config"
+	"gojo/internal/vcs"
 )
 
 // conflictTestModel builds a Model with a synthetic two-file conflict state
@@ -45,8 +46,8 @@ func conflictTestModel(t *testing.T) Model {
 	m := NewModel()
 	m = step(t, m, tea.WindowSizeMsg{Width: 100, Height: 30})
 	m.ready = true
-	m.cfg = jj.Config{}
-	m.entries = []jj.LogEntry{{ChangeID: "qpwvtszz", CommitID: "01234567"}}
+	m.cfg = config.Config{}
+	m.entries = []vcs.LogEntry{{ChangeID: "qpwvtszz", CommitID: "01234567"}}
 	m.conflict = conflictState{
 		rev:   "qpwvtszz",
 		files: []conflictFile{fa, fb},
@@ -330,7 +331,7 @@ func conflictUITestRepo(t *testing.T) (Model, string) {
 
 	m := NewModel()
 	m = step(t, m, tea.WindowSizeMsg{Width: 100, Height: 30})
-	m = step(t, m, bootMsg{cfg: jj.Config{JJPath: jjPath, RepoRoot: repoDir}})
+	m = step(t, m, bootMsg{cfg: config.Config{JJPath: jjPath, RepoRoot: repoDir}})
 	return m, merge
 }
 
@@ -384,7 +385,7 @@ func TestConflictEndToEnd(t *testing.T) {
 	}
 
 	// The conflict is really gone and the content is the left side.
-	r := jj.NewRunner(m.cfg)
+	r := newRepo(m.cfg)
 	entries, err := r.Conflicts(merge)
 	if err != nil {
 		t.Fatalf("Conflicts: %v", err)

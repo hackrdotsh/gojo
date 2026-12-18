@@ -1,6 +1,10 @@
 package jj
 
-import "testing"
+import (
+	"testing"
+
+	"gojo/internal/vcs"
+)
 
 func TestParseConflicts(t *testing.T) {
 	raw := `file.txt    2-sided conflict
@@ -8,7 +12,7 @@ src/deep/my file.go  2-sided conflict
 weird dir/x.sh  3-sided conflict
 `
 	got := parseConflicts(raw)
-	want := []ConflictEntry{
+	want := []vcs.ConflictEntry{
 		{Path: "file.txt", Sides: 2},
 		{Path: "src/deep/my file.go", Sides: 2},
 		{Path: "weird dir/x.sh", Sides: 3},

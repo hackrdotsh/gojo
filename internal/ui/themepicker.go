@@ -11,13 +11,13 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"gojo/internal/jj"
+	"gojo/internal/config"
 )
 
 // persistTheme saves the chosen theme id to the config; a var so tests can
 // stub out the filesystem write.
 var persistTheme = func(id string) error {
-	return jj.SaveTheme(id)
+	return config.SaveTheme(id)
 }
 
 func (m Model) themeIndex() int {

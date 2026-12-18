@@ -7,7 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"gojo/internal/jj"
+	"gojo/internal/vcs"
 )
 
 func motion(x, y int) tea.MouseMsg {
@@ -99,7 +99,7 @@ func TestHoverFzfHighlight(t *testing.T) {
 func TestHoverBlameLine(t *testing.T) {
 	m := mouseTestModel()
 	m.view = viewFile
-	lines := []jj.AnnotateLine{
+	lines := []vcs.AnnotateLine{
 		{LineNo: 1, ChangeID: "a", CommitID: "b", Text: "one"},
 		{LineNo: 2, ChangeID: "a", CommitID: "b", Text: "two"},
 	}
@@ -118,7 +118,7 @@ func TestHoverHistoryEntry(t *testing.T) {
 	m := mouseTestModel()
 	m.view = viewFile
 	m.fileView.phase = fileHistory
-	m = step(t, m, fileHistoryMsg{entries: []jj.LogEntry{
+	m = step(t, m, fileHistoryMsg{entries: []vcs.LogEntry{
 		{ChangeID: "h1", CommitID: "c1", Subject: "old"},
 		{ChangeID: "h2", CommitID: "c2", Subject: "older"},
 	}})
@@ -166,7 +166,7 @@ func TestHoverContextMenuSuppressed(t *testing.T) {
 // line sets the edge hover target so it gets highlighted.
 func TestHoverLogEdgeLine(t *testing.T) {
 	m := mouseTestModel()
-	m.entries = []jj.LogEntry{
+	m.entries = []vcs.LogEntry{
 		{ChangeID: "aaaa0000", CommitID: "c0ffee01", Subject: "first",
 			EdgeLines: []string{"~  (elided revisions)"}},
 		{ChangeID: "bbbb1111", CommitID: "c0ffee02", Subject: "second"},

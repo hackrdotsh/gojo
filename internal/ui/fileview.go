@@ -9,7 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
-	"gojo/internal/jj"
+	"gojo/internal/vcs"
 )
 
 // filePhase is the active sub-screen of the file view.
@@ -126,7 +126,7 @@ type fileViewState struct {
 
 	// blame (file open)
 	path       string
-	lines      []jj.AnnotateLine
+	lines      []vcs.AnnotateLine
 	highlights [][]span // per-line syntax-highlighted spans (chroma); nil until computed
 	cursorY    int      // absolute line index under the cursor
 
@@ -142,7 +142,7 @@ type fileViewState struct {
 	blameCacheCH int        // contentH used to build the cache
 
 	// history
-	hist    []jj.LogEntry
+	hist    []vcs.LogEntry
 	histCur int
 	histOff int
 }
@@ -611,7 +611,7 @@ func renderTreeRowString(width int, row treeRow, selected, hovered bool) string 
 // newNum. Tabs are expanded to 4 spaces to match the previous blame renderer.
 // Section backgrounds alternate per ChangeID run so contiguous blame hunks
 // are visually distinguishable.
-func annotateToDiffRows(lines []jj.AnnotateLine, highlights [][]span) []diffRow {
+func annotateToDiffRows(lines []vcs.AnnotateLine, highlights [][]span) []diffRow {
 	if len(lines) == 0 {
 		return nil
 	}
@@ -778,7 +778,7 @@ func fileViewContentH(m Model) int {
 // cursor line. Scans outward from cursorY instead of iterating the entire
 // file, so cost is proportional to the section size, not the file size.
 // Returns (-1, -1) when cursorY is out of range.
-func computeSectionRows(lines []jj.AnnotateLine, cursorY int) (int, int) {
+func computeSectionRows(lines []vcs.AnnotateLine, cursorY int) (int, int) {
 	if cursorY < 0 || cursorY >= len(lines) {
 		return -1, -1
 	}

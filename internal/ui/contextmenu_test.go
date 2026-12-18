@@ -6,7 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"gojo/internal/jj"
+	"gojo/internal/vcs"
 )
 
 func rightClick(x, y int) tea.MouseMsg {
@@ -291,7 +291,7 @@ func refTestModel() Model {
 		height:        30,
 		view:          viewLog,
 		logEdgeCursor: -1,
-		entries: []jj.LogEntry{
+		entries: []vcs.LogEntry{
 			{ChangeID: "aaaa0000", CommitID: "c0ffee01", Subject: "first", Bookmarks: []string{"main"}},
 			{ChangeID: "bbbb1111", CommitID: "c0ffee02", Subject: "second", Bookmarks: []string{"feature"}, Tags: []string{"v1.0"}},
 			{ChangeID: "cccc2222", CommitID: "c0ffee03", Subject: "third"},

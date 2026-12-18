@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"io"
-	"os/exec"
 	"strconv"
 	"strings"
 )
@@ -13,8 +12,7 @@ import (
 // to consume unbounded memory. rev is pinned by the diff loader.
 func (r *Runner) ImageFile(rev, path string) ([]byte, error) {
 	const limit = 16 << 20
-	cmd := exec.Command(r.cfg.JJPath, "file", "show", "-r", rev, "--", "root:"+path)
-	cmd.Dir = r.cfg.RepoRoot
+	cmd := r.command("file", "show", "-r", rev, "--", "root:"+path)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	stdout, err := cmd.StdoutPipe()

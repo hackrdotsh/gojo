@@ -1,4 +1,6 @@
-package jj
+// Package config loads gojo's own settings: backend binaries, the discovered
+// repository, AI, keybindings, and theme.
+package config
 
 import (
 	"errors"
@@ -6,11 +8,15 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"gojo/internal/ai"
+	"gojo/internal/vcs"
 )
 
 // Config holds resolved runtime configuration.
 type Config struct {
 	JJPath   string
+	Backend  vcs.Backend
 	RepoRoot string
 
 	// AI configuration — an OpenAI-compatible API (default) or Codex CLI.
@@ -36,11 +42,16 @@ type Config struct {
 	Theme string
 }
 
-// DefaultAIBaseURL is used when ai_base_url / openrouter_base_url is unset.
-const DefaultAIBaseURL = "https://openrouter.ai/api/v1"
-
-// DefaultAIModel is used when ai_model / openrouter_model is unset.
-const DefaultAIModel = "anthropic/claude-sonnet-4"
+// AI returns the AI describe settings.
+func (c Config) AI() ai.Settings {
+	return ai.Settings{
+		Provider:     c.AIProvider,
+		APIKey:       c.AIAPIKey,
+		BaseURL:      c.AIBaseURL,
+		Model:        c.AIModel,
+		CommitPrompt: c.CommitPrompt,
+	}
+}
 
 // applyTOMLConfig parses a minimal subset of TOML, optionally restricted to a
 // single section (e.g. "tools.gojo"). Only the keys gojo cares about are read.
@@ -154,11 +165,16 @@ func LoadConfig() (Config, error) {
 	// Repo discovery happens last so user-level config (key bindings, AI
 	// keys) still loads when gojo starts outside a repo and shows the boot
 	// init prompt.
-	repoRoot, err := findRepoRoot()
+	cwd, err := os.Getwd()
+	if err != nil {
+		return cfg, err
+	}
+	repoRoot, backend, err := vcs.FindRoot(cwd)
 	if err != nil {
 		return cfg, err
 	}
 	cfg.RepoRoot = repoRoot
+	cfg.Backend = backend
 
 	return cfg, nil
 }
@@ -254,25 +270,4 @@ func SaveTheme(id string) error {
 func tomlStringEscape(s string) string {
 	s = strings.ReplaceAll(s, `\`, `\\`)
 	return strings.ReplaceAll(s, `"`, `\"`)
-}
-
-// ErrNoRepo signals that no enclosing jj repo was found (no .jj directory in
-// cwd or any ancestor). Callers can branch on it with errors.Is.
-var ErrNoRepo = errors.New("no .jj directory found")
-
-func findRepoRoot() (string, error) {
-	dir, err := os.Getwd()
-	if err != nil {
-		return "", err
-	}
-	for {
-		if info, err := os.Stat(filepath.Join(dir, ".jj")); err == nil && info != nil {
-			return dir, nil
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return "", ErrNoRepo
-		}
-		dir = parent
-	}
 }

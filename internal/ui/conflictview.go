@@ -16,8 +16,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-
-	"gojo/internal/jj"
 )
 
 // conflictState is the root state of the conflict resolution view.
@@ -315,7 +313,7 @@ func (m Model) applyConflictCmd(f conflictFile, extra ...string) tea.Cmd {
 		err := r.Resolve(rev, path, resolved, extra...)
 		if err != nil {
 			if len(extra) == 0 {
-				if flag, reason := jj.DetectElevation(err.Error()); flag != "" {
+				if flag, reason := m.runner.DetectElevation(err.Error()); flag != "" {
 					return resolveFinishedMsg{rev: rev, path: path, err: err, elev: &elevReq{
 						flag:   flag,
 						reason: reason,

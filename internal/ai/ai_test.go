@@ -1,4 +1,4 @@
-package jj
+package ai
 
 import (
 	"context"
@@ -15,17 +15,9 @@ import (
 
 const aiTestDiff = "diff --git a/hello.txt b/hello.txt\n+hello\n"
 
-func aiTestRunner(t *testing.T) *Runner {
-	t.Helper()
-	dir := t.TempDir()
-	jjPath := filepath.Join(dir, "jj")
-	if err := os.WriteFile(jjPath, []byte("#!/bin/sh\nprintf '%s' '"+aiTestDiff+"'\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	return NewRunner(Config{JJPath: jjPath, RepoRoot: dir})
-}
+func testDiff() (string, error) { return aiTestDiff, nil }
 
-// Only the external CLI is simulated: AIDescribe still fetches the diff,
+// Only the external CLI is simulated: Describe still fetches the diff,
 // selects the provider, launches the process, and reads its final-message file.
 func fakeCodex(t *testing.T, body string) string {
 	t.Helper()
@@ -54,16 +46,13 @@ func TestAIDescribeCodex(t *testing.T) {
 	for _, model := range []string{"", "codex-test-model"} {
 		t.Run("model="+model, func(t *testing.T) {
 			dir := fakeCodex(t, "echo 'progress, not a description'\necho 'diagnostic' >&2\nprintf ' Add greeting\\n' > \"$output\"\n")
-			r := aiTestRunner(t)
-			r.cfg.AIProvider = "codex"
-			r.cfg.AIModel = model
-			r.cfg.CommitPrompt = "Custom commit prompt:\n"
-			message, err := r.AIDescribe("selected-revision")
+			s := Settings{Provider: "codex", Model: model, CommitPrompt: "Custom commit prompt:\n"}
+			message, err := Describe(s, testDiff)
 			if err != nil || message != "Add greeting" {
-				t.Fatalf("AIDescribe = %q, %v", message, err)
+				t.Fatalf("Describe = %q, %v", message, err)
 			}
 			input, err := os.ReadFile(filepath.Join(dir, "input"))
-			if err != nil || !strings.Contains(string(input), r.cfg.CommitPrompt+aiTestDiff) {
+			if err != nil || !strings.Contains(string(input), s.CommitPrompt+aiTestDiff) {
 				t.Fatalf("prompt/diff not sent on stdin: %q, %v", input, err)
 			}
 			args, err := os.ReadFile(filepath.Join(dir, "args"))
@@ -86,7 +75,7 @@ func TestAIDescribeCodex(t *testing.T) {
 				t.Fatal(err)
 			}
 			workDir := strings.TrimSpace(string(cwd))
-			if workDir == r.cfg.RepoRoot {
+			if cwd, _ := os.Getwd(); workDir == cwd {
 				t.Fatal("Codex should run outside the repository")
 			}
 			if _, err := os.Stat(workDir); !os.IsNotExist(err) {
@@ -104,19 +93,15 @@ func TestAIDescribeCodexFailures(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fakeCodex(t, tc.script)
-			r := aiTestRunner(t)
-			r.cfg.AIProvider = "codex"
-			message, err := r.AIDescribe("@")
+			message, err := Describe(Settings{Provider: "codex"}, testDiff)
 			if message != "" || err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("AIDescribe = %q, %v; want %q", message, err, tc.want)
+				t.Fatalf("Describe = %q, %v; want %q", message, err, tc.want)
 			}
 		})
 	}
 	t.Run("missing-binary", func(t *testing.T) {
 		t.Setenv("PATH", t.TempDir())
-		r := aiTestRunner(t)
-		r.cfg.AIProvider = "codex"
-		_, err := r.AIDescribe("@")
+		_, err := Describe(Settings{Provider: "codex"}, testDiff)
 		if err == nil || !strings.Contains(err.Error(), "Install Codex CLI") {
 			t.Fatalf("missing binary: %v", err)
 		}
@@ -125,7 +110,7 @@ func TestAIDescribeCodexFailures(t *testing.T) {
 		fakeCodex(t, "exec sleep 30\n")
 		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 		defer cancel()
-		_, err := aiTestRunner(t).codexDescribe(ctx, "test")
+		_, err := codexDescribe(ctx, "", "test")
 		if !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatalf("deadline: %v", err)
 		}
@@ -143,20 +128,17 @@ func TestAIDescribeAPICompatibility(t *testing.T) {
 				if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
 					t.Error(err)
 				}
-				if body.Model != DefaultAIModel || len(body.Messages) != 1 || body.Messages[0].Content != defaultCommitPrompt+aiTestDiff {
+				if body.Model != DefaultModel || len(body.Messages) != 1 || body.Messages[0].Content != defaultCommitPrompt+aiTestDiff {
 					t.Errorf("unexpected request body: %+v", body)
 				}
 				w.Header().Set("Content-Type", "application/json")
 				_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"Add greeting"}}]}`))
 			}))
 			defer server.Close()
-			r := aiTestRunner(t)
-			r.cfg.AIProvider = provider
-			r.cfg.AIAPIKey = "test-key"
-			r.cfg.AIBaseURL = server.URL
-			message, err := r.AIDescribe("@")
+			s := Settings{Provider: provider, APIKey: "test-key", BaseURL: server.URL}
+			message, err := Describe(s, testDiff)
 			if err != nil || message != "Add greeting" {
-				t.Fatalf("AIDescribe = %q, %v", message, err)
+				t.Fatalf("Describe = %q, %v", message, err)
 			}
 		})
 	}
@@ -168,18 +150,15 @@ func TestAIDescribeValidation(t *testing.T) {
 		{"api", "No AI API key"},
 		{"typo", "Unknown AI provider"},
 	} {
-		r := NewRunner(Config{AIProvider: tc.provider})
-		_, err := r.AIDescribe("@")
+		_, err := Describe(Settings{Provider: tc.provider}, func() (string, error) {
+			t.Error("diff loaded before the settings were validated")
+			return aiTestDiff, nil
+		})
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("provider %q: %v; want %s", tc.provider, err, tc.want)
 		}
 	}
-	r := aiTestRunner(t)
-	r.cfg.AIProvider = "codex"
-	if err := os.WriteFile(r.cfg.JJPath, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	_, err := r.AIDescribe("@")
+	_, err := Describe(Settings{Provider: "codex"}, func() (string, error) { return "", nil })
 	if err == nil || !strings.Contains(err.Error(), "No diff available") {
 		t.Fatalf("empty diff: %v", err)
 	}
