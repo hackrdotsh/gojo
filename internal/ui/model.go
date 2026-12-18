@@ -739,9 +739,6 @@ func (m Model) describeCmd(changeID string, extra ...string) tea.Cmd {
 		return describeFinishedMsg{changeID: changeID, err: err}
 	}
 	c, err := m.runner.DescribeCommand(changeID, extra...)
-	if errors.Is(err, vcs.ErrUnsupported) {
-		return m.editDescriptionCmd(changeID)
-	}
 	if err != nil {
 		return func() tea.Msg { return done(err) }
 	}

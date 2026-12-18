@@ -121,3 +121,71 @@ func TestButterWorkspacePromptAsksForName(t *testing.T) {
 		t.Fatalf("prompt should ask for a name:\n%s", plain)
 	}
 }
+
+// TestButterAbandonFromLog drives the log's abandon key against real butter:
+// a refusal shows as an error, and a clean abandon drops the commit.
+func TestButterAbandonFromLog(t *testing.T) {
+	m := butterUITestRepo(t)
+	target := -1
+	for i, e := range m.entries {
+		if e.Subject == "Add greeting" {
+			target = i
+		}
+	}
+	if target < 0 {
+		t.Fatalf("no described commit: %+v", m.entries)
+	}
+	m.cursor = target
+
+	abandon := func() {
+		t.Helper()
+		next, cmd := m.Update(keyPress(m.keys.primary(ctxLog, actAbandon)))
+		m = drainBatch(t, next.(Model), cmd)
+	}
+
+	// The working copy edits greeting.txt, which the commit adds, so butter
+	// refuses rather than record a conflict; the refusal reaches the user.
+	abandon()
+	if !strings.Contains(m.errMsg, "would conflict") {
+		t.Fatalf("errMsg = %q, want butter's conflict refusal", m.errMsg)
+	}
+
+	greeting := filepath.Join(m.cfg.RepoRoot, "greeting.txt")
+	if err := os.WriteFile(greeting, []byte("hello\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// butter never moves another workspace's working copy, so the agent
+	// workspace would keep the old commit visible.
+	if err := m.runner.WorkspaceForget("agent"); err != nil {
+		t.Fatal(err)
+	}
+	m.errMsg = ""
+	abandon()
+	if m.errMsg != "" {
+		t.Fatalf("abandon error: %s", m.errMsg)
+	}
+	for _, e := range m.entries {
+		if e.Subject == "Add greeting" {
+			t.Fatalf("abandoned commit still listed: %+v", m.entries)
+		}
+	}
+}
+
+// drainBatch runs cmd and every command nested in its batches, feeding the
+// results back through step. Spinner ticks are skipped.
+func drainBatch(t *testing.T, m Model, cmd tea.Cmd) Model {
+	t.Helper()
+	if cmd == nil {
+		return m
+	}
+	switch msg := cmd().(type) {
+	case tea.BatchMsg:
+		for _, c := range msg {
+			m = drainBatch(t, m, c)
+		}
+	case spinnerTickMsg, nil:
+	default:
+		m = step(t, m, msg)
+	}
+	return m
+}

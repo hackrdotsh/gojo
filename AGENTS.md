@@ -311,8 +311,10 @@ directory (jj wins a tie). butter's CLI prints no templates or JSON, so
 only a description's first line, and no unique-prefix lengths (computed over
 the listed commits). butter starts a filesystem watcher daemon per repository
 unless `[watch] enabled = false`; the butter tests set that under an isolated
-HOME so no daemon outlives a test. The UI edits butter descriptions itself
-(`describe_editor.go`), because butter takes them only through `-m`.
+HOME so no daemon outlives a test. Rewrites (abandon, absorb, edit, rebase
+`-r`/`-s` onto, squash) map onto butter's commands; butter refuses a rewrite
+that would conflict, and its `--ignore-immutable` refusal feeds the elevation
+prompt through `Repo.DetectElevation`.
 
 ## Themes
 

@@ -90,13 +90,6 @@ func TestRepoRoundTrip(t *testing.T) {
 		t.Fatalf("DiffSummary = %+v, %v", summary, err)
 	}
 
-	if err := r.New(parent.ChangeID); err == nil {
-		t.Fatal("New on a commit other than the working copy should fail")
-	}
-	if err := r.Edit(parent.ChangeID); !errors.Is(err, vcs.ErrUnsupported) {
-		t.Fatalf("Edit error = %v, want ErrUnsupported", err)
-	}
-
 	if err := r.Undo(); err != nil {
 		t.Fatal(err)
 	}
@@ -156,5 +149,169 @@ func TestRepoPushWithoutBookmarks(t *testing.T) {
 	}
 	if err := r.Push(vcs.PushOptions{Tag: "v1"}); !errors.Is(err, vcs.ErrUnsupported) {
 		t.Fatalf("tag push = %v, want ErrUnsupported", err)
+	}
+}
+
+// history builds A ← B ← C (C the working copy) and returns their change IDs.
+func history(t *testing.T, r *Repo) (a, b, c string) {
+	t.Helper()
+	ids := make([]string, 3)
+	for i, name := range []string{"A", "B", "C"} {
+		if i > 0 {
+			if err := r.New(""); err != nil {
+				t.Fatal(err)
+			}
+		}
+		writeFile(t, r, name+".txt", name+"\n")
+		if err := r.Describe("@", name); err != nil {
+			t.Fatal(err)
+		}
+		wc, err := r.WorkingCopyEntry()
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[i] = wc.ChangeID
+	}
+	return ids[0], ids[1], ids[2]
+}
+
+// subjects lists the log's descriptions, newest first, without the root.
+func subjects(t *testing.T, r *Repo) []string {
+	t.Helper()
+	entries, err := r.Log(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, e := range entries[:len(entries)-1] {
+		out = append(out, e.Subject)
+	}
+	return out
+}
+
+func summary(t *testing.T, r *Repo, rev string) []string {
+	t.Helper()
+	changes, err := r.DiffSummary(rev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var paths []string
+	for _, c := range changes {
+		paths = append(paths, c.Path)
+	}
+	return paths
+}
+
+func TestRepoRewrites(t *testing.T) {
+	t.Run("new and edit", func(t *testing.T) {
+		r := testRepo(t)
+		a, _, c := history(t, r)
+		if err := r.New(a); err != nil {
+			t.Fatal(err)
+		}
+		if wc, _ := r.WorkingCopyEntry(); wc.ChangeID == c || wc.Subject != "" {
+			t.Fatalf("New(A) didn't check out a new commit: %+v", wc)
+		}
+		if err := r.Edit(c); err != nil {
+			t.Fatal(err)
+		}
+		if wc, _ := r.WorkingCopyEntry(); wc.ChangeID != c {
+			t.Fatalf("Edit(C) left the working copy at %+v", wc)
+		}
+	})
+	t.Run("abandon", func(t *testing.T) {
+		r := testRepo(t)
+		_, b, c := history(t, r)
+		if err := r.Abandon(b); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(subjects(t, r), ","); got != "C,A" {
+			t.Fatalf("after abandon: %s", got)
+		}
+		if got := summary(t, r, c); len(got) != 1 || got[0] != "C.txt" {
+			t.Fatalf("C changes %v after abandoning B", got)
+		}
+	})
+	t.Run("rebase", func(t *testing.T) {
+		r := testRepo(t)
+		_, b, c := history(t, r)
+		if err := r.Rebase("-r", b, "--onto", c); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(subjects(t, r), ","); got != "B,C,A" {
+			t.Fatalf("after rebase -r B onto C: %s", got)
+		}
+		for _, flags := range [][2]string{{"-r", "--insert-after"}, {"-b", "--onto"}} {
+			if err := r.Rebase(flags[0], b, flags[1], c); !errors.Is(err, vcs.ErrUnsupported) {
+				t.Errorf("Rebase(%s, %s) = %v, want ErrUnsupported", flags[0], flags[1], err)
+			}
+		}
+	})
+	t.Run("squash", func(t *testing.T) {
+		r := testRepo(t)
+		_, b, c := history(t, r)
+		cmd, err := r.SquashCommand(c, b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("squash: %v\n%s", err, out)
+		}
+		if got := summary(t, r, b); strings.Join(got, ",") != "B.txt,C.txt" {
+			t.Fatalf("B changes after squash: %v", got)
+		}
+	})
+	t.Run("absorb", func(t *testing.T) {
+		r := testRepo(t)
+		_, b, _ := history(t, r)
+		writeFile(t, r, "B.txt", "B fixed\n")
+		if err := r.Absorb(""); err != nil {
+			t.Fatal(err)
+		}
+		diff, err := r.Diff(b)
+		if err != nil || !strings.Contains(diff, "+B fixed") {
+			t.Fatalf("B diff after absorb = %q, %v", diff, err)
+		}
+	})
+}
+
+func TestRepoDescribeCommand(t *testing.T) {
+	r := testRepo(t)
+	writeFile(t, r, "a.txt", "a\n")
+	if err := r.Describe("@", "Old title\n\nold body"); err != nil {
+		t.Fatal(err)
+	}
+	seen := filepath.Join(t.TempDir(), "seen")
+	editor := filepath.Join(t.TempDir(), "editor.sh")
+	script := "#!/bin/sh\ncp \"$1\" " + seen + "\nprintf 'New title\\n' > \"$1\"\n"
+	if err := os.WriteFile(editor, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("BUTTER_EDITOR", editor)
+
+	cmd, err := r.DescribeCommand("@")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("describe: %v\n%s", err, out)
+	}
+	if shown, _ := os.ReadFile(seen); !strings.Contains(string(shown), "old body") {
+		t.Fatalf("editor didn't get the full description: %q", shown)
+	}
+	if desc, _ := r.Description("@"); desc != "New title" {
+		t.Fatalf("description = %q", desc)
+	}
+}
+
+func TestDetectElevation(t *testing.T) {
+	r := New("", "")
+	published := "butter abandon x: commit x is published, since a remote's bookmark is on it or a descendant; " +
+		"rewriting it would leave the host's copy behind. Pass `--ignore-immutable` to anyway"
+	if flag, _ := r.DetectElevation(published); flag != "--ignore-immutable" {
+		t.Fatalf("flag = %q", flag)
+	}
+	if flag, _ := r.DetectElevation("revision \"x\" doesn't match any commit"); flag != "" {
+		t.Fatalf("unrelated error elevated with %q", flag)
 	}
 }

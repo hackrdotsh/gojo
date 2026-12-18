@@ -65,8 +65,21 @@ func (r *Repo) Root() string { return r.root }
 
 func (r *Repo) AtRoot(root string) vcs.Repo { return New(r.path, root) }
 
-// DetectElevation finds nothing: butter has no flags that override a refusal.
-func (r *Repo) DetectElevation(string) (flag, reason string) { return "", "" }
+// DetectElevation recognizes butter's refusal to rewrite a commit a remote's
+// bookmark is on or above.
+func (r *Repo) DetectElevation(errText string) (flag, reason string) {
+	if strings.Contains(errText, "--ignore-immutable") {
+		return "--ignore-immutable", "commit is published"
+	}
+	return "", ""
+}
+
+// command builds a butter invocation that runs with the terminal attached.
+func (r *Repo) command(args ...string) *exec.Cmd {
+	cmd := exec.Command(r.path, args...)
+	cmd.Dir = r.root
+	return cmd
+}
 
 // ── History ─────────────────────────────────────────────────────────────────
 
@@ -202,24 +215,50 @@ func (r *Repo) ImageParent(string) (string, error)       { return "", unsupporte
 
 // ── Changes ─────────────────────────────────────────────────────────────────
 
-func (r *Repo) Describe(rev, message string, _ ...string) error {
-	return r.exec("describe", rev, "-m", message)
+func (r *Repo) Describe(rev, message string, extra ...string) error {
+	return r.exec(append([]string{"describe", rev, "-m", message}, extra...)...)
 }
 
-// DescribeCommand is unsupported: butter takes descriptions only with -m.
-func (r *Repo) DescribeCommand(string, ...string) (*exec.Cmd, error) {
-	return nil, unsupported("describe in an editor")
+// DescribeCommand runs `butter describe`, which opens $VISUAL or $EDITOR on
+// the full description.
+func (r *Repo) DescribeCommand(rev string, extra ...string) (*exec.Cmd, error) {
+	return r.command(append([]string{"describe", rev}, extra...)...), nil
 }
 
-func (r *Repo) SquashCommand(string, string) (*exec.Cmd, error) {
-	return nil, unsupported("squash")
+// SquashCommand runs `butter squash`. It never opens an editor; the
+// description goes along with the changes.
+func (r *Repo) SquashCommand(from, into string) (*exec.Cmd, error) {
+	return r.command("squash", "-r", from, "-i", into), nil
 }
 
-func (r *Repo) Edit(string, ...string) error    { return unsupported("edit") }
-func (r *Repo) Abandon(string, ...string) error { return unsupported("abandon") }
-func (r *Repo) Absorb(string, ...string) error  { return unsupported("absorb") }
-func (r *Repo) Rebase(string, string, string, string, ...string) error {
-	return unsupported("rebase")
+func (r *Repo) Edit(rev string, extra ...string) error {
+	return r.exec(append([]string{"edit", rev}, extra...)...)
+}
+
+func (r *Repo) Abandon(rev string, extra ...string) error {
+	return r.exec(append([]string{"abandon", rev}, extra...)...)
+}
+
+// Absorb ignores extra: butter absorb has no --ignore-immutable, since it
+// checks the commits it rewrites itself.
+func (r *Repo) Absorb(from string, _ ...string) error {
+	args := []string{"absorb"}
+	if from != "" {
+		args = append(args, "-r", from)
+	}
+	return r.exec(args...)
+}
+
+// Rebase supports srcFlag "-r" or "-s" with placeFlag "--onto"; butter can't
+// insert a commit between others.
+func (r *Repo) Rebase(srcFlag, src, placeFlag, dest string, extra ...string) error {
+	if srcFlag != "-r" && srcFlag != "-s" {
+		return unsupported("rebase " + srcFlag)
+	}
+	if placeFlag != "--onto" {
+		return unsupported("rebase " + placeFlag)
+	}
+	return r.exec(append([]string{"rebase", srcFlag, src, "-d", dest}, extra...)...)
 }
 func (r *Repo) Revert(string, string, string, ...string) error { return unsupported("revert") }
 func (r *Repo) SplitPaths(string, []string, ...string) (string, error) {
@@ -229,19 +268,13 @@ func (r *Repo) SplitInteractive(string, string, string, []string, ...string) (st
 	return "", unsupported("split")
 }
 
-// New starts a commit on top of the working copy, the only place butter can
-// start one.
+// New starts a commit on top of rev ("" = the working copy) and checks it
+// out.
 func (r *Repo) New(rev string, _ ...string) error {
-	if rev != "" && rev != "@" {
-		target, err := r.find(rev)
-		if err != nil {
-			return err
-		}
-		if !target.IsWorkingCopy {
-			return errors.New("butter can only start a new commit on top of the working copy")
-		}
+	if rev == "" {
+		return r.exec("new")
 	}
-	return r.exec("new")
+	return r.exec("new", "-r", rev)
 }
 
 func (r *Repo) Undo() error { return r.exec("undo") }

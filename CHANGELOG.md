@@ -19,8 +19,9 @@ adheres to [Semantic Versioning][semver].
   or before) to apply the reverse of a commit with `jj revert`.
 - butter repositories: gojo opens repositories that hold a `.butter` directory
   with [butter](https://github.com/toastydotsh/butter), covering the log, diffs,
-  describe, new, undo and redo, bookmarks, workspaces, fetch, and push. Actions
-  butter lacks report that they aren't supported.
+  describe (in `$EDITOR`), new, edit, abandon, absorb, squash, rebase, undo and
+  redo, bookmarks, workspaces, fetch, and push. Actions butter lacks report that
+  they aren't supported.
 - The repository setup prompt can create a butter repository (`b`, or `y` when
   jj isn't installed).
 

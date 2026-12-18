@@ -26,7 +26,7 @@ A fullscreen terminal UI for [jj](https://github.com/jj-vcs/jj) (Jujutsu VCS) an
 - **Terminal task status** — OSC 7501 reports AI generation and background actions as indeterminate work, with completion, failure, and permission prompts in supporting terminals
 - **Undo / redo** — one-key `jj undo` / `jj redo`
 - **Graph rendering** — native jj graph output with styled nodes (@/○/◆) and edges
-- **butter repositories** — the log, diffs, describe, new, undo / redo, bookmarks, workspaces, and sync work in [butter](#butter-repositories) repositories too
+- **butter repositories** — the log, diffs, describe, new, edit, abandon, absorb, squash, rebase, undo / redo, bookmarks, workspaces, and sync work in [butter](#butter-repositories) repositories too
 
 ## Views
 
@@ -158,13 +158,16 @@ directory with both `.jj` and `.butter` opens as jj. The top bar shows
 `butter` in these repositories.
 
 butter has fewer commands than jj, so some keys report that the action isn't
-supported: edit, abandon, absorb, rebase, revert, split, squash, tags, conflict
-resolution, and the file view. Other differences:
+supported: revert, split, tags, conflict resolution, and the file view. Other
+differences:
 
-- `d` opens `$VISUAL` or `$EDITOR` with the description's first line, the only
-  part butter prints. Saving replaces the whole description; quitting without
-  changes keeps it.
-- `n` only starts a commit on top of the working copy.
+- Rebase only moves commits onto the destination (`-r` or `-s`); inserting
+  after or before a commit isn't supported.
+- butter refuses a rewrite that would conflict, since it can't record conflicts
+  yet, and leaves the repository unchanged.
+- butter never moves another workspace's working copy, so a commit another
+  workspace builds on stays in the log after you rewrite or abandon it.
+- The log has no graph: butter lists commits without their parents.
 - Adding a workspace asks for a name; butter chooses its directory.
 - Pushing without a bookmark pushes every local bookmark.
 
