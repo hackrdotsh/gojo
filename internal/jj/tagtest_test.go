@@ -103,6 +103,11 @@ func TestPushTags(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(r.Root(), "f.txt"), []byte("one\ntwo\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
+	// jj ≥ 0.48 starts a new working copy on top of a tagged one, and won't
+	// push a commit without a description.
+	if err := r.Describe("@", "two"); err != nil {
+		t.Fatal(err)
+	}
 	if err := r.TagSet("v1.0", "@", "--allow-move"); err != nil {
 		t.Fatalf("tag move: %v", err)
 	}
