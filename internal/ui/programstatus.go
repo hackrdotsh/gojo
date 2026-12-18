@@ -73,7 +73,7 @@ func (m *Model) syncProgramStatus(msg tea.Msg, wasBusy bool, previousError strin
 	case m.pendingElev != nil:
 		report = programstatus.Report{State: "blocked", Kind: "permission", Message: m.pendingElev.reason}
 	case m.bootInitStage == 1:
-		report = programstatus.Report{State: "blocked", Kind: "question", Message: "Initialize a jj repository here?"}
+		report = programstatus.Report{State: "blocked", Kind: "question", Message: "Initialize a repository here?"}
 	case m.bootInitStage == 2:
 		report = programstatus.Report{State: "blocked", Kind: "question", Message: "Colocate with Git?"}
 	case m.bootInitStage == 3:

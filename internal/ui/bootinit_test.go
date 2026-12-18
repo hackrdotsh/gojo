@@ -60,7 +60,7 @@ func TestBootInitPromptAppears(t *testing.T) {
 		t.Fatal("model must not be ready while the prompt is open")
 	}
 	plain := stripView(m)
-	if !strings.Contains(plain, "not inside a jj repository") {
+	if !strings.Contains(plain, "not inside a repository") {
 		t.Fatalf("view missing repo hint: %s", plain)
 	}
 	if !strings.Contains(plain, "initialize a new repo here?") {
@@ -80,7 +80,7 @@ func TestBootInitDecline(t *testing.T) {
 		t.Fatal("bootErr should be set after declining init")
 	}
 	plain := stripView(m)
-	if !strings.Contains(plain, "no .jj directory found") || !strings.Contains(plain, "ctrl+c") {
+	if !strings.Contains(plain, "no .jj or .butter directory found") || !strings.Contains(plain, "ctrl+c") {
 		t.Fatalf("fallback error view missing text: %s", plain)
 	}
 	// q still quits from the fallback screen.
@@ -200,5 +200,38 @@ func TestBootInitEscFromColocate(t *testing.T) {
 	m = step(t, m, keyCode(tea.KeyEscape))
 	if m.bootInitStage != 1 {
 		t.Fatalf("bootInitStage = %d, want 1 after esc", m.bootInitStage)
+	}
+}
+
+// TestBootInitButter verifies b initializes a butter repo when both backends
+// are installed, and y does when only butter is.
+func TestBootInitButter(t *testing.T) {
+	for _, tc := range []struct {
+		name, key, jjPath, hint string
+	}{
+		{"both installed", "b", "/bin/true", "y — jj    b — butter"},
+		{"butter only", "y", "", "y — butter"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			butterPath, argsFile := fakeJJ(t)
+			m := NewModel()
+			m = step(t, m, tea.WindowSizeMsg{Width: 100, Height: 30})
+			m = step(t, m, bootMsg{err: vcs.ErrNoRepo, cfg: config.Config{JJPath: tc.jjPath, ButterPath: butterPath}})
+			if plain := stripView(m); !strings.Contains(plain, tc.hint) {
+				t.Fatalf("prompt missing %q:\n%s", tc.hint, plain)
+			}
+			m1, cmd := m.Update(keyPress(tc.key))
+			m = m1.(Model)
+			if m.bootInitStage != 3 || cmd == nil {
+				t.Fatalf("stage=%d cmd=%v, want 3 + init command", m.bootInitStage, cmd)
+			}
+			if done := cmd().(initDoneMsg); done.err != nil {
+				t.Fatalf("init failed against fake butter: %v", done.err)
+			}
+			args, _ := os.ReadFile(argsFile)
+			if got := strings.Fields(string(args)); len(got) != 2 || got[0] != "init" || got[1] != m.bootInitDir {
+				t.Fatalf("butter argv = %v, want [init %s]", got, m.bootInitDir)
+			}
+		})
 	}
 }

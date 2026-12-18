@@ -14,6 +14,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"gojo/internal/ai"
+	"gojo/internal/butter"
 	"gojo/internal/config"
 	"gojo/internal/jj"
 	"gojo/internal/programstatus"
@@ -50,17 +51,19 @@ type Model struct {
 	// from the config files). Set at boot; tests may replace it directly.
 	keys KeyMap
 
-	// Boot init prompt — shown when gojo starts outside a jj repo (boot
-	// error ErrNoRepo). Stage 1 asks whether to initialize a repo in
-	// bootInitDir, stage 2 asks whether to --colocate with git, stage 3
-	// means the init is running. Declining (n at stage 1) or cancelling
-	// (q/esc) falls back to the plain boot-error screen. cfg isn't
-	// populated on a failed boot, so bootInitJJPath keeps the resolved jj
-	// binary for the init exec; bootInitErr shows the last failed init.
-	bootInitStage  int
-	bootInitDir    string
-	bootInitErr    string
-	bootInitJJPath string
+	// Boot init prompt — shown when gojo starts outside a repo (boot error
+	// ErrNoRepo). Stage 1 asks whether to initialize a repo in bootInitDir
+	// (y: jj, or butter when jj is missing; b: butter), stage 2 asks whether
+	// to --colocate a jj repo with git, stage 3 means the init is running.
+	// Declining (n at stage 1) or cancelling (q/esc) falls back to the plain
+	// boot-error screen. cfg isn't populated on a failed boot, so the
+	// bootInit*Path fields keep the resolved binaries for the init exec;
+	// bootInitErr shows the last failed init.
+	bootInitStage      int
+	bootInitDir        string
+	bootInitErr        string
+	bootInitJJPath     string
+	bootInitButterPath string
 
 	view viewMode
 
@@ -477,6 +480,9 @@ func boot() tea.Msg {
 
 // newRepo opens the discovered repository with its backend.
 func newRepo(cfg config.Config) vcs.Repo {
+	if cfg.Backend == vcs.Butter {
+		return butter.New(cfg.ButterPath, cfg.RepoRoot)
+	}
 	return jj.NewRunner(cfg.JJPath, cfg.RepoRoot)
 }
 
@@ -486,6 +492,14 @@ func (m Model) initRepoCmd(colocate bool) tea.Cmd {
 	jjPath, dir := m.bootInitJJPath, m.bootInitDir
 	return func() tea.Msg {
 		return initDoneMsg{err: jj.GitInitDir(jjPath, dir, colocate)}
+	}
+}
+
+// initButterCmd runs butter init in the directory gojo was started in.
+func (m Model) initButterCmd() tea.Cmd {
+	butterPath, dir := m.bootInitButterPath, m.bootInitDir
+	return func() tea.Msg {
+		return initDoneMsg{err: butter.Init(butterPath, dir)}
 	}
 }
 
@@ -725,6 +739,9 @@ func (m Model) describeCmd(changeID string, extra ...string) tea.Cmd {
 		return describeFinishedMsg{changeID: changeID, err: err}
 	}
 	c, err := m.runner.DescribeCommand(changeID, extra...)
+	if errors.Is(err, vcs.ErrUnsupported) {
+		return m.editDescriptionCmd(changeID)
+	}
 	if err != nil {
 		return func() tea.Msg { return done(err) }
 	}
@@ -913,6 +930,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.bootInitDir = m.cwd
 				m.bootInitErr = ""
 				m.bootInitJJPath = msg.cfg.JJPath
+				m.bootInitButterPath = msg.cfg.ButterPath
 				return m, nil
 			}
 			m.bootErr = msg.err.Error()
@@ -2051,16 +2069,27 @@ func (m Model) selectedEntry() *vcs.LogEntry {
 // ── Keyboard ────────────────────────────────────────────────────────────────
 
 // handleBootInitKey answers the two-step boot prompt: (1) initialize a repo
-// here? (2) colocate with git? y advances, n declines (at stage 1 falling back
-// to the plain boot-error screen, at stage 2 initializing without --colocate),
+// here? (2) colocate with git? y advances (or initializes butter when jj is
+// missing), b initializes butter, n declines (at stage 1 falling back to the
+// plain boot-error screen, at stage 2 initializing without --colocate),
 // q/esc quit.
 func (m Model) handleBootInitKey(k string) (tea.Model, tea.Cmd) {
 	switch m.bootInitStage {
 	case 1:
 		switch m.keys.resolve(ctxBoot, k) {
 		case actYes:
+			if m.bootInitJJPath == "" && m.bootInitButterPath != "" {
+				m.bootInitStage = 3
+				return m, m.initButterCmd()
+			}
 			m.bootInitStage = 2
 			return m, nil
+		case actButter:
+			if m.bootInitButterPath == "" {
+				return m, nil
+			}
+			m.bootInitStage = 3
+			return m, m.initButterCmd()
 		case actNo:
 			m.bootInitStage = 0
 			m.bootErr = vcs.ErrNoRepo.Error()
@@ -4238,12 +4267,19 @@ func (m Model) renderTopBar() string {
 		dp = "~" + m.cwd[len(m.home):]
 	}
 	label := " ◆ gojo"
-	labelW := lipgloss.Width(label)
+	backend := ""
+	if m.runner != nil && m.runner.Backend() == vcs.Butter {
+		backend = " butter"
+	}
+	labelW := lipgloss.Width(label + backend)
 	pathW := len([]rune(dp)) + 1
 	gapW := max(0, m.width-labelW-pathW-1)
 
 	var segs []seg
 	segs = append(segs, seg{text: label, fg: colPurple, bold: true, bg: colElement})
+	if backend != "" {
+		segs = append(segs, seg{text: backend, fg: colTextMuted, bg: colElement})
+	}
 	if gapW > 0 {
 		segs = append(segs, seg{text: strings.Repeat(" ", gapW), bg: colElement})
 	}
@@ -4262,7 +4298,7 @@ func (m Model) bootInitLines() []string {
 	lines := []string{
 		bgRow(m.width, colPanel, seg{text: " gojo init", fg: colPurple, bold: true}),
 		blankRow(m.width, colPanel),
-		bgRow(m.width, colPanel, seg{text: " " + dir + " is not inside a jj repository.", fg: colWhite}),
+		bgRow(m.width, colPanel, seg{text: " " + dir + " is not inside a repository.", fg: colWhite}),
 	}
 	if m.bootInitErr != "" {
 		lines = append(lines, bgRow(m.width, colPanel, seg{text: " last attempt failed: " + m.bootInitErr, fg: colRed}))
@@ -4272,7 +4308,7 @@ func (m Model) bootInitLines() []string {
 	case 1:
 		lines = append(lines, bgRow(m.width, colPanel, seg{text: " initialize a new repo here? ", fg: colYellow}))
 		lines = append(lines, blankRow(m.width, colPanel))
-		lines = append(lines, bgRow(m.width, colPanel, seg{text: " y — yes    n — no    q/esc — quit", fg: colGray}))
+		lines = append(lines, bgRow(m.width, colPanel, seg{text: " " + m.bootInitChoices() + "    n — no    q/esc — quit", fg: colGray}))
 	case 2:
 		lines = append(lines, bgRow(m.width, colPanel, seg{text: " colocate with git (--colocate)? ", fg: colYellow}))
 		lines = append(lines, bgRow(m.width, colPanel, seg{text: " y — plain .git next to .jj (jj default)    n — jj-internal git store only (--no-colocate)", fg: colGray}))
@@ -4282,6 +4318,20 @@ func (m Model) bootInitLines() []string {
 		lines = append(lines, bgRow(m.width, colPanel, seg{text: " initializing repo in " + dir + "…", fg: colYellow}))
 	}
 	return lines
+}
+
+// bootInitChoices lists the init prompt's yes options for the installed
+// backends.
+func (m Model) bootInitChoices() string {
+	yes, butterKey := m.hk(ctxBoot, actYes), m.hk(ctxBoot, actButter)
+	switch {
+	case m.bootInitButterPath == "":
+		return yes + " — yes"
+	case m.bootInitJJPath == "":
+		return yes + " — butter"
+	default:
+		return yes + " — jj    " + butterKey + " — butter"
+	}
 }
 
 // View renders the full screen and declares the terminal capabilities gojo

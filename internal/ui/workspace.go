@@ -297,7 +297,12 @@ func (m Model) renderWorkspaceStatusBar() []string {
 		workspace := m.selectedWorkspace()
 		switch m.workspaceAction {
 		case actAdd:
-			return []string{bgRow(m.width, colDarkerGray, seg{text: " [workspace add] destination: " + m.workspaceInput + "█", fg: colCyan})}
+			field := "destination"
+			if m.runner != nil && m.runner.Backend() == vcs.Butter {
+				// butter chooses the directory; the input names the workspace.
+				field = "name"
+			}
+			return []string{bgRow(m.width, colDarkerGray, seg{text: " [workspace add] " + field + ": " + m.workspaceInput + "█", fg: colCyan})}
 		case actRename:
 			return []string{bgRow(m.width, colDarkerGray, seg{text: " [workspace rename] new name: " + m.workspaceInput + "█", fg: colCyan})}
 		case actForget:

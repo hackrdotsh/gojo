@@ -58,6 +58,7 @@ const (
 	actYes        = "yes"
 	actNo         = "no"
 	actBack       = "back"
+	actButter     = "butter" // boot init: create a butter repo instead of jj
 	actConfirm    = "confirm"
 	actCancel     = "cancel"
 	actAccept     = "accept"
@@ -148,6 +149,7 @@ var defaultKeymap = []struct {
 	{ctxBoot, []keyBind{
 		{actYes, []string{"y", "Y"}},
 		{actNo, []string{"n", "N"}},
+		{actButter, []string{"b", "B"}},
 		{actQuit, []string{"q"}},
 		{actBack, []string{"esc"}}, // stage 2 steps back; stage 1 / error screen quits
 	}},

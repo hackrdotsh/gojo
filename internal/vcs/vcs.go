@@ -20,16 +20,17 @@ const (
 
 // ErrNoRepo signals that no enclosing repository was found. Callers can
 // branch on it with errors.Is.
-var ErrNoRepo = errors.New("no .jj directory found")
+var ErrNoRepo = errors.New("no .jj or .butter directory found")
 
 // ErrUnsupported marks an operation the repository's backend can't perform.
 var ErrUnsupported = errors.New("not supported")
 
-// FindRoot returns the nearest directory at or above dir holding a
-// repository, and which backend it uses.
+// FindRoot returns the nearest directory at or above dir holding a .jj or
+// .butter directory, and which backend it uses. jj wins when a directory
+// holds both.
 func FindRoot(dir string) (string, Backend, error) {
 	for {
-		for _, b := range []Backend{JJ} {
+		for _, b := range []Backend{JJ, Butter} {
 			if info, err := os.Stat(filepath.Join(dir, "."+string(b))); err == nil && info.IsDir() {
 				return dir, b, nil
 			}

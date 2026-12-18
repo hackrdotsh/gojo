@@ -15,9 +15,10 @@ import (
 
 // Config holds resolved runtime configuration.
 type Config struct {
-	JJPath   string
-	Backend  vcs.Backend
-	RepoRoot string
+	JJPath     string
+	ButterPath string
+	Backend    vcs.Backend
+	RepoRoot   string
 
 	// AI configuration — an OpenAI-compatible API (default) or Codex CLI.
 	// AIProvider is "api" (also when empty) or "codex".
@@ -136,17 +137,19 @@ func applyTOMLConfig(cfg *Config, raw string, section string) {
 	}
 }
 
-// LoadConfig resolves the jj binary, repo root, and overlays config from
-// ~/.config/jj/config.toml ([tools.gojo]) then ~/.config/gojo/gojo.toml.
-// When only the repo-root discovery fails, the returned Config still carries
-// JJPath so the caller can run repo-creating commands (jj git init).
+// LoadConfig resolves the jj and butter binaries, the repo root and its
+// backend, and overlays config from ~/.config/jj/config.toml ([tools.gojo])
+// then ~/.config/gojo/gojo.toml. Only the repository's own backend binary is
+// required. When only the repo-root discovery fails, the returned Config
+// still carries the binary paths so the caller can create a repository.
 func LoadConfig() (Config, error) {
-	jjPath, err := findBinary("jj")
-	if err != nil {
-		return Config{}, err
+	jjPath, _ := exec.LookPath("jj")
+	butterPath, _ := exec.LookPath("butter")
+	if jjPath == "" && butterPath == "" {
+		return Config{}, errors.New("neither jj nor butter found in PATH")
 	}
 
-	cfg := Config{JJPath: jjPath}
+	cfg := Config{JJPath: jjPath, ButterPath: butterPath}
 
 	home, _ := os.UserHomeDir()
 
@@ -176,15 +179,14 @@ func LoadConfig() (Config, error) {
 	cfg.RepoRoot = repoRoot
 	cfg.Backend = backend
 
-	return cfg, nil
-}
-
-func findBinary(name string) (string, error) {
-	path, err := exec.LookPath(name)
-	if err != nil {
-		return "", errors.New(name + " not found in PATH")
+	if backend == vcs.JJ && jjPath == "" {
+		return cfg, errors.New("jj not found in PATH")
 	}
-	return path, nil
+	if backend == vcs.Butter && butterPath == "" {
+		return cfg, errors.New("butter not found in PATH")
+	}
+
+	return cfg, nil
 }
 
 // ConfigDir returns the gojo configuration directory ~/.config/gojo

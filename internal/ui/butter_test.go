@@ -1,0 +1,123 @@
+package ui
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+
+	"gojo/internal/config"
+	"gojo/internal/vcs"
+)
+
+// butterUITestRepo boots gojo on a real butter repository holding a described
+// commit, a working-copy edit, and a second workspace. HOME is isolated and
+// butter's filesystem watcher is off, so no daemon outlives the test.
+func butterUITestRepo(t *testing.T) Model {
+	t.Helper()
+	butterPath, err := exec.LookPath("butter")
+	if err != nil {
+		t.Skip("butter not in PATH")
+	}
+	home := t.TempDir()
+	configDir := filepath.Join(home, ".config", "butter")
+	if err := os.MkdirAll(configDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	settings := "[user]\nname = \"Test\"\nemail = \"test@example.com\"\n\n[watch]\nenabled = false\n"
+	if err := os.WriteFile(filepath.Join(configDir, "butter.toml"), []byte(settings), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+
+	repoDir := t.TempDir()
+	run := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command(butterPath, args...)
+		cmd.Dir = repoDir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("butter %s: %v\n%s", strings.Join(args, " "), err, out)
+		}
+	}
+	write := func(name, content string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(repoDir, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run("init", repoDir)
+	write("greeting.txt", "hello\n")
+	run("describe", "-m", "Add greeting")
+	run("new")
+	// Adding a workspace finishes the current commit, so edit afterwards.
+	run("workspace", "add", "agent")
+	write("greeting.txt", "hello\nworld\n")
+
+	m := NewModel()
+	m = step(t, m, tea.WindowSizeMsg{Width: 100, Height: 30})
+	return step(t, m, bootMsg{cfg: config.Config{ButterPath: butterPath, Backend: vcs.Butter, RepoRoot: repoDir}})
+}
+
+func TestButterEndToEnd(t *testing.T) {
+	m := butterUITestRepo(t)
+	if m.errMsg != "" {
+		t.Fatalf("boot error: %s", m.errMsg)
+	}
+	if m.runner.Backend() != vcs.Butter {
+		t.Fatalf("backend = %s, want butter", m.runner.Backend())
+	}
+
+	var described *vcs.LogEntry
+	agentMarked := false
+	for i, e := range m.entries {
+		if e.Subject == "Add greeting" {
+			described = &m.entries[i]
+		}
+		for _, w := range e.Workspaces {
+			agentMarked = agentMarked || w == "agent"
+		}
+	}
+	if described == nil || !agentMarked {
+		t.Fatalf("log missing the described commit or the agent workspace: %+v", m.entries)
+	}
+	plain := stripView(m)
+	for _, want := range []string{"◆ gojo butter", "Add greeting", "agent"} {
+		if !strings.Contains(plain, want) {
+			t.Fatalf("log view missing %q:\n%s", want, plain)
+		}
+	}
+
+	// The working copy's diff renders through the git-format parser.
+	var wc *vcs.LogEntry
+	for i := range m.entries {
+		if m.entries[i].IsWorkingCopy {
+			wc = &m.entries[i]
+		}
+	}
+	if wc == nil {
+		t.Fatalf("no working copy in the log: %+v", m.entries)
+	}
+	next, cmd := m.openEntryDiff(*wc)
+	m = next.(Model)
+	next, _ = m.Update(cmd())
+	m = next.(Model)
+	if m.errMsg != "" {
+		t.Fatalf("diff error: %s", m.errMsg)
+	}
+	plain = stripView(m)
+	if !strings.Contains(plain, "greeting.txt") || !strings.Contains(plain, "world") {
+		t.Fatalf("diff view missing the change:\n%s", plain)
+	}
+}
+
+func TestButterWorkspacePromptAsksForName(t *testing.T) {
+	m := butterUITestRepo(t)
+	m.workspaceOpen = true
+	m.workspaceAction = actAdd
+	if plain := stripView(m); !strings.Contains(plain, "[workspace add] name:") {
+		t.Fatalf("prompt should ask for a name:\n%s", plain)
+	}
+}

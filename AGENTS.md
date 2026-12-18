@@ -2,8 +2,8 @@
 
 ## What
 
-gojo is a fullscreen TUI for [jj](https://github.com/jj-vcs/jj) (Jujutsu VCS),
-written in Go with [Bubble Tea](https://github.com/charmbracelet/bubbletea)
+gojo is a fullscreen TUI for [jj](https://github.com/jj-vcs/jj) (Jujutsu VCS)
+and [butter](https://github.com/toastydotsh/butter), written in Go with [Bubble Tea](https://github.com/charmbracelet/bubbletea)
 (Elm-architecture TUI framework) and [Lip Gloss](https://github.com/charmbracelet/lipgloss)
 (styling). Diff syntax highlighting uses [chroma](https://github.com/alecthomas/chroma).
 
@@ -42,6 +42,13 @@ internal/
                           $left/$base/$right, leaves $output empty so jj aborts
                           — the conflict stays intact), Resolve (tool copies the
                           gojo-composed content into $output)
+  butter/
+    butter.go           — Repo (implements vcs.Repo) over the butter CLI; ops
+                          butter lacks return an error wrapping
+                          vcs.ErrUnsupported; Init for the boot prompt
+    parse.go            — parsers for butter's human-readable output (log,
+                          status, workspace/bookmark lists) and DiffToGit,
+                          which rewrites its diff headers into git's
   ui/
     model.go            — Bubble Tea Model: state, Update (msgs + keys), View, commands
     keys.go             — configurable keybindings: key contexts/actions, default
@@ -144,6 +151,8 @@ VERSION                 — single source of truth for the version (flake + gore
 - **gopls**, **go-tools** (tooling)
 - **jj v0.44+** (jujutsu VCS, runtime dependency — gojo shells out to it; 0.44
   stabilized `jj tag` + tag fetch/push, which gojo relies on)
+- **butter** (optional; for butter repositories and the butter tests, which
+  skip when it isn't in PATH)
 - `nix develop` drops you into the shell; direnv auto-loads it.
 
 ### Critical: the jj package name
@@ -275,7 +284,7 @@ context menus) renders from the keymap via `m.hk` / `m.hkN` / `m.hkRaw` /
 (context-menu clicks, shortcut-bar clicks → `keyMsgFromName`) also resolves
 against the active bindings.
 
-## Backends (internal/vcs, internal/jj)
+## Backends (internal/vcs, internal/jj, internal/butter)
 
 The UI holds a `vcs.Repo` and never calls a backend CLI directly; `newRepo`
 (ui/model.go) opens the discovered repository with its backend. Backend
@@ -293,7 +302,17 @@ Remote{Add,List,Remove,Rename,SetURL}. AI describe lives in `internal/ai` and
 takes the diff from whichever backend is active. `GitInitDir` (not a Runner
 method — no repo exists yet) wraps `jj git init [--colocate]` for the boot
 prompt: outside any repo gojo asks "initialize here?" then "colocate with
-git?", inits, and re-runs the boot.
+git?", inits, and re-runs the boot. When butter is installed, `b` at the first
+question runs `butter.Init` instead (`y` does when jj is missing).
+
+`vcs.FindRoot` picks the backend from the nearest `.jj` or `.butter`
+directory (jj wins a tie). butter's CLI prints no templates or JSON, so
+`internal/butter` parses its human-readable output: a flat log (no graph),
+only a description's first line, and no unique-prefix lengths (computed over
+the listed commits). butter starts a filesystem watcher daemon per repository
+unless `[watch] enabled = false`; the butter tests set that under an isolated
+HOME so no daemon outlives a test. The UI edits butter descriptions itself
+(`describe_editor.go`), because butter takes them only through `-m`.
 
 ## Themes
 

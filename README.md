@@ -1,6 +1,6 @@
 # gojo
 
-A fullscreen terminal UI for [jj](https://github.com/jj-vcs/jj) (Jujutsu VCS), built in [Go](https://go.dev) with [Bubble Tea](https://github.com/charmbracelet/bubbletea) and [Lip Gloss](https://github.com/charmbracelet/lipgloss). Commit graph, diffs, bookmarks, git remotes, and AI commit messages — without leaving your terminal.
+A fullscreen terminal UI for [jj](https://github.com/jj-vcs/jj) (Jujutsu VCS) and [butter](https://github.com/toastydotsh/butter), built in [Go](https://go.dev) with [Bubble Tea](https://github.com/charmbracelet/bubbletea) and [Lip Gloss](https://github.com/charmbracelet/lipgloss). Commit graph, diffs, bookmarks, git remotes, and AI commit messages — without leaving your terminal.
 
 **Website: [gojo.rocks](https://gojo.rocks)**
 
@@ -26,6 +26,7 @@ A fullscreen terminal UI for [jj](https://github.com/jj-vcs/jj) (Jujutsu VCS), b
 - **Terminal task status** — OSC 7501 reports AI generation and background actions as indeterminate work, with completion, failure, and permission prompts in supporting terminals
 - **Undo / redo** — one-key `jj undo` / `jj redo`
 - **Graph rendering** — native jj graph output with styled nodes (@/○/◆) and edges
+- **butter repositories** — the log, diffs, describe, new, undo / redo, bookmarks, workspaces, and sync work in [butter](#butter-repositories) repositories too
 
 ## Views
 
@@ -136,7 +137,7 @@ automatically.
 
 ### From source
 
-Requires Go 1.26+ and `jj` in `$PATH`.
+Requires Go 1.26+ and `jj` or `butter` in `$PATH`.
 
 ```sh
 go build -o gojo .
@@ -146,8 +147,26 @@ go build -o gojo .
 ## Requirements
 
 - [Go](https://go.dev) 1.26+ (to build)
-- [jj](https://github.com/jj-vcs/jj) (Jujutsu VCS) v0.44+ in `$PATH`
-- A jj repository (run `gojo` inside any `.jj` directory)
+- [jj](https://github.com/jj-vcs/jj) (Jujutsu VCS) v0.44+ or [butter](https://github.com/toastydotsh/butter) in `$PATH`
+- A jj or butter repository (run `gojo` inside any directory containing `.jj` or
+  `.butter`). Outside a repository, gojo offers to create one.
+
+## butter repositories
+
+gojo uses butter when the nearest repository holds a `.butter` directory; a
+directory with both `.jj` and `.butter` opens as jj. The top bar shows
+`butter` in these repositories.
+
+butter has fewer commands than jj, so some keys report that the action isn't
+supported: edit, abandon, absorb, rebase, revert, split, squash, tags, conflict
+resolution, and the file view. Other differences:
+
+- `d` opens `$VISUAL` or `$EDITOR` with the description's first line, the only
+  part butter prints. Saving replaces the whole description; quitting without
+  changes keeps it.
+- `n` only starts a commit on top of the working copy.
+- Adding a workspace asks for a name; butter chooses its directory.
+- Pushing without a bookmark pushes every local bookmark.
 
 ## Image previews
 
