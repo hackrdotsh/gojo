@@ -21,7 +21,11 @@ type Repo struct {
 	root string
 }
 
-var _ vcs.Repo = (*Repo)(nil)
+var (
+	_ vcs.Repo      = (*Repo)(nil)
+	_ vcs.Reviewer  = (*Repo)(nil)
+	_ vcs.Timelines = (*Repo)(nil)
+)
 
 // New returns a Repo that runs the butter binary at path in root.
 func New(path, root string) *Repo {
@@ -83,59 +87,70 @@ func (r *Repo) command(args ...string) *exec.Cmd {
 
 // ── History ─────────────────────────────────────────────────────────────────
 
-// Log returns every commit, newest first. A non-positive limit returns all.
+// logCommits runs `butter log --json` with args.
+func (r *Repo) logCommits(args ...string) ([]Commit, error) {
+	out, err := r.run(append([]string{"log", "--json"}, args...)...)
+	if err != nil {
+		if strings.Contains(err.Error(), "unexpected argument '--json'") {
+			return nil, errors.New("gojo needs a newer butter: this one's log doesn't take --json")
+		}
+		return nil, err
+	}
+	return ParseLog(out)
+}
+
+// Log returns butter's default log: commits off the trunk, the trunk, and
+// where they branch off it, newest first. A non-positive limit uses butter's
+// own default.
 func (r *Repo) Log(limit int) ([]vcs.LogEntry, error) {
-	args := []string{"log"}
+	var args []string
 	if limit > 0 {
 		args = append(args, "-n", fmt.Sprint(limit))
 	}
-	out, err := r.run(args...)
+	commits, err := r.logCommits(args...)
 	if err != nil {
 		return nil, err
 	}
-	entries := ParseLog(out)
-
-	// butter log marks only this workspace's working copy; list the others so
-	// the log shows where each workspace is.
-	if listing, err := r.run("workspace", "list"); err == nil {
-		at := map[string][]string{}
-		for _, w := range ParseWorkspaces(listing) {
-			at[w.ChangeID] = append(at[w.ChangeID], w.Name)
-		}
-		for i := range entries {
-			entries[i].Workspaces = at[entries[i].ChangeID]
-		}
-	}
-	return entries, nil
+	return LogEntries(commits), nil
 }
 
-// LogRevset ignores revset: butter has no revset language and always lists
+// LogRevset lists every commit when revset is "all()", and butter's
+// default log otherwise: butter has no revset language.
+func (r *Repo) LogRevset(revset string, limit int) ([]vcs.LogEntry, error) {
+	if revset != "all()" {
+		return r.Log(limit)
+	}
+	commits, err := r.logCommits("--all")
+	if err != nil {
+		return nil, err
+	}
+	if limit > 0 && len(commits) > limit {
+		commits = commits[:limit]
+	}
+	return LogEntries(commits), nil
+}
+
+// find resolves rev ("@", "root", or a change or commit ID prefix) against
 // every commit.
-func (r *Repo) LogRevset(_ string, limit int) ([]vcs.LogEntry, error) {
-	return r.Log(limit)
-}
-
-// find resolves rev the way butter does ("@", "root", or a change or commit
-// ID prefix) against the full log.
-func (r *Repo) find(rev string) (*vcs.LogEntry, error) {
-	out, err := r.run("log")
+func (r *Repo) find(rev string) (*Commit, error) {
+	commits, err := r.logCommits("--all")
 	if err != nil {
 		return nil, err
 	}
-	var matches []vcs.LogEntry
-	for _, e := range ParseLog(out) {
+	var matches []Commit
+	for _, c := range commits {
 		switch rev {
 		case "@":
-			if e.IsWorkingCopy {
-				matches = append(matches, e)
+			if c.WorkingCopy {
+				matches = append(matches, c)
 			}
 		case "root":
-			if e.IsImmutable {
-				matches = append(matches, e)
+			if c.Root {
+				matches = append(matches, c)
 			}
 		default:
-			if rev != "" && (strings.HasPrefix(e.ChangeID, rev) || strings.HasPrefix(e.CommitID, rev)) {
-				matches = append(matches, e)
+			if rev != "" && (strings.HasPrefix(c.ChangeID, rev) || strings.HasPrefix(c.CommitID, rev)) {
+				matches = append(matches, c)
 			}
 		}
 	}
@@ -149,26 +164,42 @@ func (r *Repo) find(rev string) (*vcs.LogEntry, error) {
 	}
 }
 
-func (r *Repo) WorkingCopyEntry() (*vcs.LogEntry, error) { return r.find("@") }
-
-func (r *Repo) CommitID(rev string) (string, error) {
-	e, err := r.find(rev)
+func (r *Repo) WorkingCopyEntry() (*vcs.LogEntry, error) {
+	c, err := r.find("@")
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	return e.CommitID, nil
+	entry := c.entry()
+	return &entry, nil
 }
 
-func (r *Repo) ParentCommit(string) (string, error) { return "", unsupported("parent lookup") }
-
-// Description returns rev's first description line, the only part butter
-// prints.
-func (r *Repo) Description(rev string) (string, error) {
-	e, err := r.find(rev)
+// CommitID returns rev's full commit ID.
+func (r *Repo) CommitID(rev string) (string, error) {
+	c, err := r.find(rev)
 	if err != nil {
 		return "", err
 	}
-	return e.Subject, nil
+	return c.CommitID, nil
+}
+
+// ParentCommit returns the commit ID of rev's only parent.
+func (r *Repo) ParentCommit(rev string) (string, error) {
+	c, err := r.find(rev)
+	if err != nil {
+		return "", err
+	}
+	if len(c.Parents) != 1 {
+		return "", fmt.Errorf("revision %q has %d parents", rev, len(c.Parents))
+	}
+	return c.Parents[0], nil
+}
+
+func (r *Repo) Description(rev string) (string, error) {
+	c, err := r.find(rev)
+	if err != nil {
+		return "", err
+	}
+	return c.Description, nil
 }
 
 func (r *Repo) Status() ([]vcs.StatusEntry, error) {
@@ -211,7 +242,13 @@ func (r *Repo) FileLog(string, string, int) ([]vcs.LogEntry, error) {
 	return nil, unsupported("file history")
 }
 func (r *Repo) ImageFile(string, string) ([]byte, error) { return nil, unsupported("file show") }
-func (r *Repo) ImageParent(string) (string, error)       { return "", unsupported("parent lookup") }
+func (r *Repo) ImageParent(rev string) (string, error) {
+	parent, err := r.ParentCommit(rev)
+	if err != nil {
+		return "", fmt.Errorf("merged parent preview unavailable")
+	}
+	return parent, nil
+}
 
 // ── Changes ─────────────────────────────────────────────────────────────────
 
@@ -404,3 +441,27 @@ func (r *Repo) Push(opts vcs.PushOptions, _ ...string) error {
 func (r *Repo) RemoteList() (string, error)      { return r.run("remote", "list") }
 func (r *Repo) RemoteAdd(name, url string) error { return r.exec("remote", "add", name, url) }
 func (r *Repo) RemoteRemove(name string) error   { return r.exec("remote", "remove", name) }
+
+// ── Reviews and timelines ───────────────────────────────────────────────────
+
+// ReviewCommand runs `butter review`, which lists the commit's changes and
+// signs with the configured security key or system password.
+func (r *Repo) ReviewCommand(rev string) *exec.Cmd {
+	return r.command("review", rev)
+}
+
+func (r *Repo) Timeline(rev string) ([]vcs.TimelineEvent, error) {
+	out, err := r.run("timeline", "-r", rev, "--json")
+	if err != nil {
+		return nil, err
+	}
+	return ParseTimeline(out)
+}
+
+func (r *Repo) RedactCommand(rev string, event int) *exec.Cmd {
+	return r.command("redact", "-r", rev, fmt.Sprint(event))
+}
+
+func (r *Repo) UnredactCommand(rev string, event int, rule string, which int) *exec.Cmd {
+	return r.command("unredact", "-r", rev, "--which", fmt.Sprint(which), fmt.Sprint(event), rule)
+}

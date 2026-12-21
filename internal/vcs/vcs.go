@@ -59,9 +59,12 @@ type LogEntry struct {
 	IsImmutable       bool
 	IsDivergent       bool
 	HasConflict       bool
-	HeaderPrefix      string
-	BodyPrefix        string
-	EdgeLines         []string
+	// Reviewers lists who signed a review of the commit's changes, for
+	// backends that record reviews.
+	Reviewers    []string
+	HeaderPrefix string
+	BodyPrefix   string
+	EdgeLines    []string
 }
 
 // StatusKind enumerates working-copy / diff file statuses.
@@ -207,4 +210,49 @@ type Repo interface {
 	RemoteRemove(name string) error
 	RemoteRename(oldName, newName string) error
 	RemoteSetURL(name, url string) error
+}
+
+// Reviewer is a Repo whose backend signs reviews of commits.
+type Reviewer interface {
+	// ReviewCommand returns a command that signs a review of rev, to run
+	// with the terminal attached: signing can ask for a security key or a
+	// password.
+	ReviewCommand(rev string) *exec.Cmd
+}
+
+// TimelineEvent is one event in a change's timeline: a prompt, reply, tool
+// call, edit, marker, summary, or a reviewer's redaction or unredaction.
+type TimelineEvent struct {
+	// Index numbers the event in its timeline, from zero.
+	Index int
+	Date  string
+	Actor string
+	// Kind is "prompt", "reply", "tool", "edit", "marker", "summary",
+	// "redaction", or "unredaction".
+	Kind  string
+	Text  string
+	Tool  string
+	Files []TimelineFile
+	// Redacted lists the rule of each secret hidden from Text, in order.
+	Redacted []string
+	// RemovedBy names the reviewer who removed the event's text.
+	RemovedBy string
+}
+
+// TimelineFile is a file an edit event changed.
+type TimelineFile struct {
+	Path   string
+	Status StatusKind
+}
+
+// Timelines is a Repo whose backend records what agents did to make each
+// change.
+type Timelines interface {
+	Timeline(rev string) ([]TimelineEvent, error)
+	// RedactCommand returns a command that removes an event's text, signed
+	// by a reviewer, to run with the terminal attached.
+	RedactCommand(rev string, event int) *exec.Cmd
+	// UnredactCommand returns a command that shows the which-th secret of
+	// rule (counting from 1) in an event, signed by a reviewer.
+	UnredactCommand(rev string, event int, rule string, which int) *exec.Cmd
 }

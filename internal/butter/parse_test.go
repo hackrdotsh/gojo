@@ -7,45 +7,74 @@ import (
 	"gojo/internal/vcs"
 )
 
-const sampleLog = `@  wzuysvnr 2145ba4b Ada Lovelace <ada@example.com> 2026-12-17 20:44 main main@origin
-│  (empty) second (reviewed by Grace)
-○  wzkkkkkk 21aaaaaa (no author) 2026-12-17 20:40
-│  (no description)
-○  osskrlwz 5654fa99 <bot@example.com> (invalid time)
-│  first | with a pipe
-◆  zzzzzzzz 00000000 root
-`
+const sampleLog = `[
+  {"change_id": "wzuysvnrkkkkkkkk", "commit_id": "2145ba4b99", "parents": ["5654fa99aa"],
+   "author": {"name": "Ada", "email": "ada@example.com"}, "date": "2026-12-17 20:44",
+   "description": "second\n\nbody", "bookmarks": ["main"], "remote_bookmarks": ["main@origin"],
+   "working_copy": true, "workspaces": ["default"], "published": false,
+   "reviews": [{"reviewer": "Grace", "moved": false}, {"reviewer": "Grace", "moved": true}],
+   "graph": {"node": "@  ", "body": "│  ", "edges": []}},
+  {"change_id": "wzkkkkkkkkkkkkkk", "commit_id": "21aaaaaa00", "parents": ["0000000000"],
+   "author": {"name": "", "email": ""}, "date": "2026-12-17 20:40", "description": "",
+   "bookmarks": [], "remote_bookmarks": [], "published": true, "reviews": [],
+   "graph": {"node": "│ ◆  ", "body": "├─╯  ", "edges": ["│"]}}
+]`
 
 func TestParseLog(t *testing.T) {
-	got := ParseLog(sampleLog)
+	commits, err := ParseLog(sampleLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if commits[0].Description != "second\n\nbody" || commits[0].Parents[0] != "5654fa99aa" {
+		t.Fatalf("commit = %+v", commits[0])
+	}
+	got := LogEntries(commits)
 	want := []vcs.LogEntry{
 		{
 			ChangeID: "wzuysvnr", ChangeIDPrefixLen: 3, CommitID: "2145ba4b", CommitIDPrefixLen: 3,
-			Authors: "ada@example.com", Date: "2026-12-17 20:44", Subject: "second (reviewed by Grace)",
-			Bookmarks: []string{"main", "main@origin"}, IsWorkingCopy: true,
-			HeaderPrefix: "@  ", BodyPrefix: "│  ",
+			Authors: "ada@example.com", Date: "2026-12-17 20:44", Subject: "second",
+			Bookmarks: []string{"main", "main@origin"}, Workspaces: []string{"default"},
+			IsWorkingCopy: true, Reviewers: []string{"Grace"},
+			HeaderPrefix: "@  ", BodyPrefix: "│  ", EdgeLines: []string{},
 		},
 		{
 			ChangeID: "wzkkkkkk", ChangeIDPrefixLen: 3, CommitID: "21aaaaaa", CommitIDPrefixLen: 3,
-			Date: "2026-12-17 20:40", HeaderPrefix: "○  ", BodyPrefix: "│  ",
+			Date: "2026-12-17 20:40", Bookmarks: []string{}, IsImmutable: true,
+			HeaderPrefix: "│ ◆  ", BodyPrefix: "├─╯  ", EdgeLines: []string{"│"},
 		},
-		{
-			ChangeID: "osskrlwz", ChangeIDPrefixLen: 1, CommitID: "5654fa99", CommitIDPrefixLen: 1,
-			Authors: "bot@example.com", Date: "(invalid time)", Subject: "first | with a pipe",
-			HeaderPrefix: "○  ", BodyPrefix: "│  ",
-		},
-		{
-			ChangeID: "zzzzzzzz", ChangeIDPrefixLen: 1, CommitID: "00000000", CommitIDPrefixLen: 1,
-			IsImmutable: true, HeaderPrefix: "◆  ", BodyPrefix: "│  ",
-		},
-	}
-	if len(got) != len(want) {
-		t.Fatalf("got %d entries, want %d: %+v", len(got), len(want), got)
 	}
 	for i := range want {
 		if !reflect.DeepEqual(got[i], want[i]) {
 			t.Errorf("entry %d:\n got %+v\nwant %+v", i, got[i], want[i])
 		}
+	}
+	if _, err := ParseLog("Show the commit history"); err == nil {
+		t.Fatal("text output parsed as JSON")
+	}
+}
+
+func TestParseTimeline(t *testing.T) {
+	raw := `[
+	  {"time_millis": 0, "tz_offset_minutes": 0, "actor": {"type": "person", "name": "Ada", "email": "a@e"},
+	   "kind": "prompt", "text": "use [auto-redacted: aws]", "redacted": ["aws"]},
+	  {"time_millis": 60000, "tz_offset_minutes": 60, "actor": {"type": "agent", "name": "Builder", "model": "opus"},
+	   "kind": "tool", "tool": "bash", "input": "{\"cmd\":\"ls\"}"},
+	  {"time_millis": 0, "tz_offset_minutes": 0, "actor": {"type": "agent", "name": "Builder"},
+	   "kind": "edit", "files": [{"path": "a.go", "status": "added"}, {"path": "b.go", "status": "deleted"}]}
+	]`
+	events, err := ParseTimeline(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := events[0]; e.Index != 0 || e.Actor != "Ada" || e.Date != "1970-01-01 00:00" || e.Redacted[0] != "aws" {
+		t.Fatalf("prompt = %+v", e)
+	}
+	if e := events[1]; e.Actor != "Builder (opus)" || e.Tool != "bash" || e.Text != `{"cmd":"ls"}` || e.Date != "1970-01-01 01:01" {
+		t.Fatalf("tool = %+v", e)
+	}
+	want := []vcs.TimelineFile{{Path: "a.go", Status: vcs.StatusAdded}, {Path: "b.go", Status: vcs.StatusRemoved}}
+	if e := events[2]; e.Index != 2 || !reflect.DeepEqual(e.Files, want) {
+		t.Fatalf("edit = %+v", e)
 	}
 }
 

@@ -1,64 +1,166 @@
 package butter
 
 import (
+	"encoding/json"
+	"fmt"
 	"regexp"
+	"slices"
 	"strings"
+	"time"
 
 	"gojo/internal/vcs"
 )
 
-// logHeaderRe matches a `butter log` header line:
-//
-//	@  wzuysvnr 2145ba4b Name <email> 2026-12-17 20:44 main main@origin
-//	◆  zzzzzzzz 00000000 root
-var logHeaderRe = regexp.MustCompile(`^(\S+)\s+([k-z]+) ([0-9a-f]+)(?: root| (.*?) (\d{4}-\d\d-\d\d \d\d:\d\d|\(invalid time\))((?: \S+)*))$`)
+// shortIDLen is how many characters of an ID the log shows, as jj does.
+const shortIDLen = 8
 
-// emailRe extracts the email from butter's "Name <email>" author.
-var emailRe = regexp.MustCompile(`<([^>]*)>$`)
+// Commit is one entry of `butter log --json`.
+type Commit struct {
+	ChangeID        string   `json:"change_id"`
+	CommitID        string   `json:"commit_id"`
+	Parents         []string `json:"parents"`
+	Author          Person   `json:"author"`
+	Date            string   `json:"date"`
+	Description     string   `json:"description"`
+	Empty           bool     `json:"empty"`
+	Bookmarks       []string `json:"bookmarks"`
+	RemoteBookmarks []string `json:"remote_bookmarks"`
+	WorkingCopy     bool     `json:"working_copy"`
+	Workspaces      []string `json:"workspaces"`
+	Published       bool     `json:"published"`
+	Trunk           bool     `json:"trunk"`
+	Root            bool     `json:"root"`
+	Reviews         []struct {
+		Reviewer string `json:"reviewer"`
+	} `json:"reviews"`
+	Graph struct {
+		Node  string   `json:"node"`
+		Body  string   `json:"body"`
+		Edges []string `json:"edges"`
+	} `json:"graph"`
+}
 
-// ParseLog parses `butter log` output: a header line per commit followed by
-// a "│  " line holding the description's first line. butter draws no graph,
-// so every commit sits in one column.
-func ParseLog(raw string) []vcs.LogEntry {
-	var entries []vcs.LogEntry
-	haveBody := false
-	for _, line := range strings.Split(raw, "\n") {
-		line = strings.TrimRight(line, "\r")
-		if m := logHeaderRe.FindStringSubmatch(line); m != nil {
-			symbol := m[1]
-			entry := vcs.LogEntry{
-				ChangeID:      m[2],
-				CommitID:      m[3],
-				Date:          m[5],
-				IsWorkingCopy: symbol == "@",
-				IsImmutable:   symbol == "◆",
-				HeaderPrefix:  symbol + "  ",
-				BodyPrefix:    "│  ",
-			}
-			if m[6] != "" {
-				entry.Bookmarks = strings.Fields(m[6])
-			}
-			if email := emailRe.FindStringSubmatch(m[4]); email != nil {
-				entry.Authors = email[1]
-			} else if m[4] != "(no author)" && m[4] != "" {
-				entry.Authors = m[4]
-			}
-			entries = append(entries, entry)
-			haveBody = false
-			continue
-		}
-		body, ok := strings.CutPrefix(line, "│")
-		if !ok || haveBody || len(entries) == 0 {
-			continue
-		}
-		haveBody = true
-		subject := strings.TrimPrefix(strings.TrimLeft(body, " "), "(empty) ")
-		if subject != "(no description)" {
-			entries[len(entries)-1].Subject = subject
-		}
+// Person is a commit's author.
+type Person struct {
+	Name  string `json:"name"`
+	Email string `json:"email"`
+}
+
+// ParseLog parses `butter log --json` output.
+func ParseLog(raw string) ([]Commit, error) {
+	var commits []Commit
+	if err := json.Unmarshal([]byte(raw), &commits); err != nil {
+		return nil, fmt.Errorf("parse butter log: %w", err)
+	}
+	return commits, nil
+}
+
+// LogEntries converts commits to log entries, with the shortest unique ID
+// prefixes among them.
+func LogEntries(commits []Commit) []vcs.LogEntry {
+	entries := make([]vcs.LogEntry, len(commits))
+	for i, c := range commits {
+		entries[i] = c.entry()
 	}
 	setUniquePrefixLens(entries)
 	return entries
+}
+
+func (c Commit) entry() vcs.LogEntry {
+	subject, _, _ := strings.Cut(c.Description, "\n")
+	var reviewers []string
+	for _, review := range c.Reviews {
+		if !slices.Contains(reviewers, review.Reviewer) {
+			reviewers = append(reviewers, review.Reviewer)
+		}
+	}
+	return vcs.LogEntry{
+		ChangeID:      short(c.ChangeID),
+		CommitID:      short(c.CommitID),
+		Authors:       c.Author.Email,
+		Date:          c.Date,
+		Subject:       strings.TrimSpace(subject),
+		Bookmarks:     append(slices.Clone(c.Bookmarks), c.RemoteBookmarks...),
+		Workspaces:    c.Workspaces,
+		IsWorkingCopy: c.WorkingCopy,
+		IsImmutable:   c.Published,
+		Reviewers:     reviewers,
+		HeaderPrefix:  c.Graph.Node,
+		BodyPrefix:    c.Graph.Body,
+		EdgeLines:     c.Graph.Edges,
+	}
+}
+
+func short(id string) string {
+	if len(id) > shortIDLen {
+		return id[:shortIDLen]
+	}
+	return id
+}
+
+// timelineEvent is one entry of `butter timeline --json`.
+type timelineEvent struct {
+	TimeMillis      int64 `json:"time_millis"`
+	TZOffsetMinutes int   `json:"tz_offset_minutes"`
+	Actor           struct {
+		Type    string `json:"type"`
+		Name    string `json:"name"`
+		Email   string `json:"email"`
+		Model   string `json:"model"`
+		Harness string `json:"harness"`
+	} `json:"actor"`
+	Kind  string `json:"kind"`
+	Text  string `json:"text"`
+	Tool  string `json:"tool"`
+	Input string `json:"input"`
+	Files []struct {
+		Path   string `json:"path"`
+		Status string `json:"status"`
+	} `json:"files"`
+	Redacted  []string `json:"redacted"`
+	RemovedBy string   `json:"removed_by"`
+}
+
+// ParseTimeline parses `butter timeline --json` output. An event's position
+// is its number, which redact and unredact take.
+func ParseTimeline(raw string) ([]vcs.TimelineEvent, error) {
+	var recorded []timelineEvent
+	if err := json.Unmarshal([]byte(raw), &recorded); err != nil {
+		return nil, fmt.Errorf("parse butter timeline: %w", err)
+	}
+	events := make([]vcs.TimelineEvent, len(recorded))
+	for i, e := range recorded {
+		when := time.UnixMilli(e.TimeMillis).In(time.FixedZone("", e.TZOffsetMinutes*60))
+		actor := e.Actor.Name
+		if e.Actor.Type == "agent" && e.Actor.Model != "" {
+			actor += " (" + e.Actor.Model + ")"
+		}
+		event := vcs.TimelineEvent{
+			Index:     i,
+			Date:      when.Format("2006-01-02 15:04"),
+			Actor:     actor,
+			Kind:      e.Kind,
+			Text:      e.Text,
+			Tool:      e.Tool,
+			Redacted:  e.Redacted,
+			RemovedBy: e.RemovedBy,
+		}
+		if e.Kind == "tool" {
+			event.Text = e.Input
+		}
+		for _, f := range e.Files {
+			status := vcs.StatusModified
+			switch f.Status {
+			case "added":
+				status = vcs.StatusAdded
+			case "deleted":
+				status = vcs.StatusRemoved
+			}
+			event.Files = append(event.Files, vcs.TimelineFile{Path: f.Path, Status: status})
+		}
+		events[i] = event
+	}
+	return events, nil
 }
 
 // setUniquePrefixLens sets each entry's shortest unique change and commit ID

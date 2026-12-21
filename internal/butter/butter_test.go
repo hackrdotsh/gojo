@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -74,10 +75,10 @@ func TestRepoRoundTrip(t *testing.T) {
 	if parent.Subject != "first" || !entries[2].IsImmutable {
 		t.Fatalf("history = %+v", entries)
 	}
-	if desc, err := r.Description(parent.ChangeID); err != nil || desc != "first" {
+	if desc, err := r.Description(parent.ChangeID); err != nil || desc != "first\n\nbody" {
 		t.Fatalf("Description = %q, %v", desc, err)
 	}
-	if id, err := r.CommitID("@"); err != nil || id != wc.CommitID {
+	if id, err := r.CommitID("@"); err != nil || !strings.HasPrefix(id, wc.CommitID) || len(id) != 64 {
 		t.Fatalf("CommitID(@) = %q, %v; want %q", id, err, wc.CommitID)
 	}
 
@@ -313,5 +314,53 @@ func TestDetectElevation(t *testing.T) {
 	}
 	if flag, _ := r.DetectElevation("revision \"x\" doesn't match any commit"); flag != "" {
 		t.Fatalf("unrelated error elevated with %q", flag)
+	}
+}
+
+func TestRepoLogGraphAndParents(t *testing.T) {
+	r := testRepo(t)
+	a, b, c := history(t, r)
+	if err := r.New(a); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := r.Log(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	branched := false
+	for _, e := range entries {
+		branched = branched || strings.Contains(e.BodyPrefix, "╯") ||
+			slices.ContainsFunc(e.EdgeLines, func(line string) bool { return strings.Contains(line, "╯") })
+	}
+	if !branched {
+		t.Fatalf("no branch drawn: %+v", entries)
+	}
+	parent, err := r.ParentCommit(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want, _ := r.CommitID(b); parent != want {
+		t.Fatalf("ParentCommit(C) = %s, want B %s", parent, want)
+	}
+}
+
+func TestRepoLogPastButtersDefaultLimit(t *testing.T) {
+	r := testRepo(t)
+	for i := range 20 {
+		writeFile(t, r, "f.txt", strings.Repeat("x", i+1))
+		if err := r.New(""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	all, err := r.LogRevset("all()", 0)
+	if err != nil || len(all) != 22 {
+		t.Fatalf("all() listed %d commits, %v; want 20, the working copy, and the root", len(all), err)
+	}
+	oldest := all[len(all)-2]
+	if _, err := r.CommitID(oldest.ChangeID); err != nil {
+		t.Fatalf("oldest commit not found: %v", err)
+	}
+	if entries, _ := r.Log(50); len(entries) != 22 {
+		t.Fatalf("Log(50) listed %d commits", len(entries))
 	}
 }
