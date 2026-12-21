@@ -46,8 +46,9 @@ internal/
     butter.go           — Repo (implements vcs.Repo) over the butter CLI; ops
                           butter lacks return an error wrapping
                           vcs.ErrUnsupported; Init for the boot prompt
-    parse.go            — parsers for butter's human-readable output (log,
-                          status, workspace/bookmark lists) and DiffToGit,
+    parse.go            — parsers for `butter log --json` (graph prefixes,
+                          parents, reviews), `butter timeline --json`, the
+                          status and workspace/bookmark lists, and DiffToGit,
                           which rewrites its diff headers into git's
   ui/
     model.go            — Bubble Tea Model: state, Update (msgs + keys), View, commands
@@ -70,6 +71,9 @@ internal/
                           /usr/{local,}/share → ./themes for dev →
                           ~/.config/gojo/themes; user dir shadows by id),
                           minimal TOML theme parser
+    timelineview.go     — butter timeline view (key i): event list + the
+                          selected event's text; redact/unredact and review
+                          (key V) run with the terminal attached
     themepicker.go      — theme picker view (key T): live preview on move,
                           ⏎ applies + saves via jj.SaveTheme, esc restores
     darkmode.go         — follows OS dark/light scheme changes live: handles the
@@ -243,6 +247,7 @@ with `x/ansi` (preserving escape codes).
 | Diff | `enter` | Status summary + parsed/highlighted diff. Cursor moves (j/k, g/G) center the cursor in the viewport (clamped at the page ends); wheel/pgup·pgdn scroll only via `diffScrollY` without touching the chunk cursor. |
 | Conflicts | `c` (log/diff) | Side-by-side 3-way conflict resolution; per-hunk l/r/b/u or pane click, per-file ⏎ apply via `jj resolve` with a probe/apply merge tool. |
 | Themes | `T` (log) | Theme picker over all installed + user themes; live preview on move, ⏎ applies and upserts `theme = "<id>"` into ~/.config/gojo/gojo.toml, esc restores the previous theme. |
+| Timeline | `i` (log, butter) | A change's agent timeline; `x` redact / `u` unredact sign via `butter` with the terminal attached. |
 | Help | `?` | Keybinding reference, scrolled via `helpScrollY`. |
 
 ### Layout (top to bottom)
@@ -306,10 +311,12 @@ git?", inits, and re-runs the boot. When butter is installed, `b` at the first
 question runs `butter.Init` instead (`y` does when jj is missing).
 
 `vcs.FindRoot` picks the backend from the nearest `.jj` or `.butter`
-directory (jj wins a tie). butter's CLI prints no templates or JSON, so
-`internal/butter` parses its human-readable output: a flat log (no graph),
-only a description's first line, and no unique-prefix lengths (computed over
-the listed commits). butter starts a filesystem watcher daemon per repository
+directory (jj wins a tie). `internal/butter` reads `butter log --json`, which
+carries the graph prefixes gojo draws (as jj's template does), full
+descriptions, parents, and reviews; unique-prefix lengths are computed over
+the listed commits. Butter-only capabilities are optional interfaces
+(`vcs.Reviewer`, `vcs.Timelines`) the UI type-asserts, so jj implements
+nothing for them. butter starts a filesystem watcher daemon per repository
 unless `[watch] enabled = false`; the butter tests set that under an isolated
 HOME so no daemon outlives a test. Rewrites (abandon, absorb, edit, rebase
 `-r`/`-s` onto, squash) map onto butter's commands; butter refuses a rewrite

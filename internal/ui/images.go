@@ -242,7 +242,7 @@ func (m *Model) syncImages() tea.Cmd {
 		m.setImageColumns(m.images.pending, cols)
 		return nil
 	}
-	visible := m.diffOpen && m.diffIsRevision && !m.workspaceOpen && !m.themeOpen && !m.conflictOpen && m.view != viewHelp
+	visible := m.diffOpen && m.diffIsRevision && !m.workspaceOpen && !m.themeOpen && !m.timeline.open && !m.conflictOpen && m.view != viewHelp
 	desired := make(map[uint32]imageSide)
 	if visible {
 		for i, row := range m.diffRows {

@@ -242,6 +242,10 @@ func renderLog(width, height int, entries []vcs.LogEntry, cursor, offset, edgeCu
 			hs = append(hs, seg{text: " ", bg: bg})
 			hs = append(hs, seg{text: "⚡ conflict", fg: colRed, bold: true, bg: bg})
 		}
+		if len(e.Reviewers) > 0 {
+			hs = append(hs, seg{text: " ", bg: bg})
+			hs = append(hs, seg{text: "✓ " + expandTabs(strings.Join(e.Reviewers, ", ")), fg: colGreen, bg: bg})
+		}
 		// Mode markers (rebase/squash/drag source & destination) render at the
 		// end of the row, after all metadata — and are never clipped by long
 		// authors/bookmarks ahead of them.

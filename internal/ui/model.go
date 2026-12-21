@@ -281,6 +281,9 @@ type Model struct {
 	themeOffset int
 	themeReturn string
 
+	// timeline is the butter timeline view (key i in the log).
+	timeline timelineState
+
 	// Workspace manager. Enter switches gojo's active runner; mutations reload
 	// the list. workspaceAction is "add", "rename", or "forget" while a prompt
 	// captures input/confirmation.
@@ -1402,6 +1405,20 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.fileView.phase = fileHistory
 		return m, nil
 
+	case timelineLoadedMsg:
+		return m.handleTimelineLoaded(msg)
+
+	case timelineSignedMsg:
+		return m.handleTimelineSigned(msg)
+
+	case reviewFinishedMsg:
+		if msg.err != nil {
+			m.errMsg = msg.err.Error()
+		} else {
+			m.message = "reviewed " + msg.changeID
+		}
+		return m, m.refreshCmd()
+
 	case workspaceListMsg:
 		m.popBusy()
 		if msg.err != nil {
@@ -2179,6 +2196,10 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handleWorkspaceKey(msg, k)
 	}
 
+	if m.timeline.open {
+		return m.handleTimelineKey(k)
+	}
+
 	// The theme picker handles its own keys (including q/esc to cancel).
 	if m.themeOpen {
 		nm, cmd := m.handleThemeKey(k)
@@ -2453,6 +2474,10 @@ func (m Model) applyScrollBarDrag(mouseY int) (tea.Model, tea.Cmd) {
 		if total := len(m.workspaces); total > 0 {
 			m.workspaceMove(trackY * (total - 1) / max(1, trackH-1))
 		}
+	case m.timeline.open:
+		if total := len(m.timeline.events); total > 0 {
+			m.timelineMove(trackY * (total - 1) / max(1, trackH-1))
+		}
 	case m.themeOpen:
 		if total := len(m.themes); total > 0 {
 			m.themeMove(trackY * (total - 1) / max(1, trackH-1))
@@ -2607,6 +2632,10 @@ func (m Model) flushWheel() (tea.Model, tea.Cmd) {
 	if m.workspaceOpen {
 		m.workspaceMove(m.workspaceCursor + dir*n)
 		return m.updateHover(m.wheelX, m.wheelY), nil
+	}
+	if m.timeline.open {
+		m.timelineMove(m.timeline.cursor + dir*n)
+		return m, nil
 	}
 	for ; n > 0; n-- {
 		m.wheelStep(dir)
@@ -3349,6 +3378,16 @@ func (m Model) handleLogKey(msg tea.KeyPressMsg, k string) (tea.Model, tea.Cmd) 
 		return m.busySimpleCmd("redoing…", func() error { return r.Redo() }, "redone")
 	case actTheme:
 		return m.openThemePicker(), nil
+	case actReview:
+		if e := m.selectedEntry(); e != nil {
+			return m.reviewCmd(*e)
+		}
+		return m, nil
+	case actTimeline:
+		if e := m.selectedEntry(); e != nil {
+			return m.openTimeline(*e)
+		}
+		return m, nil
 	case actWorkspace:
 		m.workspaceOpen = true
 		m.workspaceAction = ""
@@ -4373,6 +4412,8 @@ func (m Model) viewContent() string {
 	switch {
 	case m.workspaceOpen:
 		lines = append(lines, m.renderWorkspacePicker(m.width, ch)...)
+	case m.timeline.open:
+		lines = append(lines, m.renderTimeline(m.width, ch)...)
 	case m.themeOpen:
 		lines = append(lines, m.renderThemePicker(m.width, ch)...)
 	case m.conflictOpen:
@@ -4771,8 +4812,8 @@ func (m Model) helpBarItems() [][2]string {
 	switch {
 	case m.workspaceOpen:
 		return nil
-	case m.themeOpen:
-		// Keys for the picker are shown inline in the status bar.
+	case m.themeOpen, m.timeline.open:
+		// Keys for the picker and timeline are shown inline in their titles.
 		return nil
 	case m.conflictOpen:
 		return [][2]string{

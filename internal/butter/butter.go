@@ -462,6 +462,6 @@ func (r *Repo) RedactCommand(rev string, event int) *exec.Cmd {
 	return r.command("redact", "-r", rev, fmt.Sprint(event))
 }
 
-func (r *Repo) UnredactCommand(rev string, event int, rule string, which int) *exec.Cmd {
-	return r.command("unredact", "-r", rev, "--which", fmt.Sprint(which), fmt.Sprint(event), rule)
+func (r *Repo) UnredactCommand(rev string, event int, rule string) *exec.Cmd {
+	return r.command("unredact", "-r", rev, fmt.Sprint(event), rule)
 }

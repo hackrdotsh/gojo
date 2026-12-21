@@ -26,7 +26,7 @@ A fullscreen terminal UI for [jj](https://github.com/jj-vcs/jj) (Jujutsu VCS) an
 - **Terminal task status** — OSC 7501 reports AI generation and background actions as indeterminate work, with completion, failure, and permission prompts in supporting terminals
 - **Undo / redo** — one-key `jj undo` / `jj redo`
 - **Graph rendering** — native jj graph output with styled nodes (@/○/◆) and edges
-- **butter repositories** — the log, diffs, describe, new, edit, abandon, absorb, squash, rebase, undo / redo, bookmarks, workspaces, and sync work in [butter](#butter-repositories) repositories too
+- **butter repositories** — the log, diffs, describe, new, edit, abandon, absorb, squash, rebase, undo / redo, bookmarks, workspaces, and sync work in [butter](#butter-repositories) repositories too, along with butter's reviews and agent timelines
 
 ## Views
 
@@ -155,7 +155,19 @@ go build -o gojo .
 
 gojo uses butter when the nearest repository holds a `.butter` directory; a
 directory with both `.jj` and `.butter` opens as jj. The top bar shows
-`butter` in these repositories.
+`butter` in these repositories. gojo needs a butter whose `butter log` takes
+`--json`.
+
+As with jj, the log leaves out the trunk's history (`main`, `master`, or
+`trunk` on a remote, or `trunk` under `[revisions]` in butter's config) and
+dims published commits; `A` shows every commit.
+
+- `V` signs a review of the selected commit with `butter review`, which asks
+  for your security key or system password. Reviewed commits show `✓` and the
+  reviewer's name.
+- `i` opens the selected change's timeline: the prompts, replies, tool calls,
+  and edits behind it. `x` removes the selected event's text and `u` shows a
+  redacted finding that isn't a secret; both sign as a reviewer.
 
 butter has fewer commands than jj, so some keys report that the action isn't
 supported: revert, split, tags, conflict resolution, and the file view. Other
@@ -167,7 +179,6 @@ differences:
   yet, and leaves the repository unchanged.
 - butter never moves another workspace's working copy, so a commit another
   workspace builds on stays in the log after you rewrite or abandon it.
-- The log has no graph: butter lists commits without their parents.
 - Adding a workspace asks for a name; butter chooses its directory.
 - Pushing without a bookmark pushes every local bookmark.
 
@@ -312,6 +323,8 @@ applies the resulting description through jj.
 | `g` | Git mode |
 | `u` | `jj undo` |
 | `U` | `jj redo` |
+| `V` | `butter review` (sign a review; butter only) |
+| `i` | Timeline of the change (butter only) |
 
 #### Cleaning up divergent revisions
 

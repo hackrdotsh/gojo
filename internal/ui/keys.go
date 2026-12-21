@@ -48,6 +48,7 @@ const (
 	ctxHist      = "history"   // file history view
 	ctxTheme     = "theme"     // theme picker
 	ctxWorkspace = "workspace" // workspace manager
+	ctxTimeline  = "timeline"  // butter change timeline
 )
 
 // Action names — the config-key suffix after the dot.
@@ -124,6 +125,10 @@ const (
 	actTheme      = "theme" // open the theme picker
 	actWorkspace  = "workspace"
 	actUpdate     = "update"
+	actReview     = "review"   // sign a review of a commit (butter)
+	actTimeline   = "timeline" // open a change's timeline (butter)
+	actRedact     = "redact"   // timeline: remove an event's text
+	actUnredact   = "unredact" // timeline: show a redacted finding
 )
 
 // keyBind declares the default keys for one action.
@@ -197,6 +202,8 @@ var defaultKeymap = []struct {
 		{actAbsorb, []string{"x"}},
 		{actTheme, []string{"T"}},
 		{actWorkspace, []string{"w"}},
+		{actReview, []string{"V"}},
+		{actTimeline, []string{"i"}},
 	}},
 	{ctxDiff, []keyBind{
 		{actClose, []string{"enter", "q", "esc"}},
@@ -388,6 +395,17 @@ var defaultKeymap = []struct {
 		{actRename, []string{"r"}},
 		{actForget, []string{"f"}},
 		{actUpdate, []string{"u"}},
+	}},
+	{ctxTimeline, []keyBind{
+		{actClose, []string{"esc", "q"}},
+		{actUp, []string{"up", "k"}},
+		{actDown, []string{"down", "j"}},
+		{actTop, []string{"home", "g"}},
+		{actBottom, []string{"end", "G"}},
+		{actPageUp, []string{"pgup", "ctrl+u"}},
+		{actPageDown, []string{"pgdown", "ctrl+d"}},
+		{actRedact, []string{"x"}},
+		{actUnredact, []string{"u"}},
 	}},
 }
 

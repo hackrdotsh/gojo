@@ -29,6 +29,8 @@ func (m Model) handleClick(x, mouseY int) (tea.Model, tea.Cmd) {
 	switch {
 	case m.workspaceOpen:
 		return m.handleWorkspaceClick(mouseY)
+	case m.timeline.open:
+		return m, nil
 	case m.themeOpen:
 		return m.handleThemeClick(mouseY)
 	case m.conflictOpen:

@@ -189,3 +189,86 @@ func drainBatch(t *testing.T, m Model, cmd tea.Cmd) Model {
 	}
 	return m
 }
+
+func TestButterTimelineView(t *testing.T) {
+	m := butterUITestRepo(t)
+	run := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command(m.cfg.ButterPath, args...)
+		cmd.Dir = m.cfg.RepoRoot
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("butter %v: %v\n%s", args, err, out)
+		}
+	}
+	run("note", "Fixed the parser")
+	run("note", "key AKIAIOSFODNN7EXAMPLQ in env")
+	m = step(t, m, refreshMsgFor(t, m))
+
+	for i, e := range m.entries {
+		if e.IsWorkingCopy {
+			m.cursor = i
+		}
+	}
+	next, cmd := m.Update(keyPress(m.keys.primary(ctxLog, actTimeline)))
+	m = drainBatch(t, next.(Model), cmd)
+	if !m.timeline.open || m.errMsg != "" {
+		t.Fatalf("timeline open=%v err=%q", m.timeline.open, m.errMsg)
+	}
+	plain := stripView(m)
+	for _, want := range []string{"Fixed the parser", "summary", "[auto-redacted: aws-access-token]"} {
+		if !strings.Contains(plain, want) {
+			t.Fatalf("timeline missing %q:\n%s", want, plain)
+		}
+	}
+	if strings.Contains(plain, "AKIAIOSFODNN7EXAMPLQ") {
+		t.Fatal("timeline shows the secret")
+	}
+
+	m.timelineMove(len(m.timeline.events) - 1)
+	e := m.timelineSelected()
+	if len(e.Redacted) != 1 || !strings.Contains(stripView(m), "1 redacted (aws-access-token)") {
+		t.Fatalf("selected = %+v\n%s", e, stripView(m))
+	}
+	timelines := m.runner.(vcs.Timelines)
+	unredact := timelines.UnredactCommand(m.timeline.rev, e.Index, e.Redacted[0])
+	if got := strings.Join(unredact.Args[1:], " "); got != "unredact -r "+m.timeline.rev+" 2 aws-access-token" {
+		t.Fatalf("unredact args = %q", got)
+	}
+	if got := strings.Join(timelines.RedactCommand(m.timeline.rev, 1).Args[1:], " "); got != "redact -r "+m.timeline.rev+" 1" {
+		t.Fatalf("redact args = %q", got)
+	}
+
+	next, _ = m.Update(keyPress(m.keys.primary(ctxTimeline, actClose)))
+	if next.(Model).timeline.open {
+		t.Fatal("close key left the timeline open")
+	}
+}
+
+// refreshMsgFor reloads m's log, as the poll loop would.
+func refreshMsgFor(t *testing.T, m Model) tea.Msg {
+	t.Helper()
+	return m.refreshCmd()()
+}
+
+func TestReviewBadgeAndJJFallback(t *testing.T) {
+	m := mouseTestModel()
+	m.entries[1].Reviewers = []string{"Grace"}
+	if plain := stripView(m); !strings.Contains(plain, "✓ Grace") {
+		t.Fatalf("log missing the review badge:\n%s", plain)
+	}
+	for _, action := range []string{actReview, actTimeline} {
+		next, _ := m.Update(keyPress(m.keys.primary(ctxLog, action)))
+		got := next.(Model)
+		if got.timeline.open || !strings.Contains(got.errMsg, "jj repositories don't have") {
+			t.Fatalf("%s in jj: timeline=%v err=%q", action, got.timeline.open, got.errMsg)
+		}
+	}
+}
+
+func TestButterReviewCommand(t *testing.T) {
+	m := butterUITestRepo(t)
+	cmd := m.runner.(vcs.Reviewer).ReviewCommand("abc123")
+	if got := strings.Join(cmd.Args[1:], " "); got != "review abc123" || cmd.Dir != m.cfg.RepoRoot {
+		t.Fatalf("review command = %q in %s", got, cmd.Dir)
+	}
+}

@@ -61,6 +61,15 @@ func (m Model) helpSections() []helpSection {
 			{kv(ctxLog, actAbsorb), "jj absorb  (move changes into ancestors)"},
 			{kv(ctxLog, actTheme), "theme picker  (live preview, saves to gojo.toml)"},
 			{kv(ctxLog, actWorkspace), "manage jj workspaces"},
+			{kv(ctxLog, actReview), "butter review  (sign a review of the commit)"},
+			{kv(ctxLog, actTimeline), "butter timeline  (what agents did in the change)"},
+		}},
+		{title: "Timeline (butter)", color: colPurple, bindings: []helpBinding{
+			{kv(ctxLog, actTimeline) + " (from log)", "open the selected change's timeline"},
+			{kvs(ctxTimeline, actUp) + ", " + kvs(ctxTimeline, actDown), "browse events"},
+			{kv(ctxTimeline, actRedact), "remove the event's text  (signed as a reviewer)"},
+			{kv(ctxTimeline, actUnredact), "show a redacted finding that isn't a secret"},
+			{m.hkN(ctxTimeline, actClose, 2, " / "), "close the timeline"},
 		}},
 		{title: "Workspace Manager", color: colCyan, bindings: []helpBinding{
 			{kv(ctxLog, actWorkspace) + " (from log)", "open workspace manager"},

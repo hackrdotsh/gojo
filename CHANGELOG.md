@@ -21,7 +21,12 @@ adheres to [Semantic Versioning][semver].
   with [butter](https://github.com/toastydotsh/butter), covering the log, diffs,
   describe (in `$EDITOR`), new, edit, abandon, absorb, squash, rebase, undo and
   redo, bookmarks, workspaces, fetch, and push. Actions butter lacks report that
-  they aren't supported.
+  they aren't supported. The log draws butter's graph, leaves out the trunk's
+  history, and dims published commits, as with jj.
+- butter reviews and timelines: `V` signs a review of a commit, and reviewed
+  commits show `✓` with the reviewer. `i` opens a change's timeline of prompts,
+  replies, tool calls, and edits, where `x` redacts an event and `u` shows a
+  redacted finding.
 - The repository setup prompt can create a butter repository (`b`, or `y` when
   jj isn't installed).
 

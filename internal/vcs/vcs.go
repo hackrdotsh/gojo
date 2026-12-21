@@ -252,7 +252,7 @@ type Timelines interface {
 	// RedactCommand returns a command that removes an event's text, signed
 	// by a reviewer, to run with the terminal attached.
 	RedactCommand(rev string, event int) *exec.Cmd
-	// UnredactCommand returns a command that shows the which-th secret of
-	// rule (counting from 1) in an event, signed by a reviewer.
-	UnredactCommand(rev string, event int, rule string, which int) *exec.Cmd
+	// UnredactCommand returns a command that shows a secret rule found in
+	// an event, signed by a reviewer. It asks which when there are several.
+	UnredactCommand(rev string, event int, rule string) *exec.Cmd
 }
