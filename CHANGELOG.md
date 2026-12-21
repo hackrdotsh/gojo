@@ -14,6 +14,8 @@ adheres to [Semantic Versioning][semver].
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-21
+
 ### Added
 - Revert mode (`R` in the log): pick a destination and placement (onto, after,
   or before) to apply the reverse of a commit with `jj revert`.
@@ -114,7 +116,8 @@ First tagged release.
 - TOML config at `~/.config/gojo/gojo.toml` (or `[tools.gojo]` in jj config).
 - Nix flake (devShell + package), Homebrew formula, and release automation.
 
-[Unreleased]: https://github.com/hackrdotsh/gojo/compare/v1.11.0...HEAD
+[Unreleased]: https://github.com/hackrdotsh/gojo/compare/v1.12.0...HEAD
+[1.12.0]: https://github.com/hackrdotsh/gojo/releases/tag/v1.12.0
 [1.11.0]: https://github.com/hackrdotsh/gojo/releases/tag/v1.11.0
 [1.10.0]: https://github.com/hackrdotsh/gojo/releases/tag/v1.10.0
 [1.9.0]: https://github.com/hackrdotsh/gojo/releases/tag/v1.9.0

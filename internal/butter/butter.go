@@ -92,7 +92,7 @@ func (r *Repo) logCommits(args ...string) ([]Commit, error) {
 	out, err := r.run(append([]string{"log", "--json"}, args...)...)
 	if err != nil {
 		if strings.Contains(err.Error(), "unexpected argument '--json'") {
-			return nil, errors.New("gojo needs a newer butter: this one's log doesn't take --json")
+			return nil, errors.New("gojo needs butter 0.4.0 or later: this one's log doesn't take --json")
 		}
 		return nil, err
 	}

@@ -147,7 +147,7 @@ go build -o gojo .
 ## Requirements
 
 - [Go](https://go.dev) 1.26+ (to build)
-- [jj](https://github.com/jj-vcs/jj) (Jujutsu VCS) v0.44+ or [butter](https://github.com/toastydotsh/butter) in `$PATH`
+- [jj](https://github.com/jj-vcs/jj) (Jujutsu VCS) v0.44+ or [butter](https://github.com/toastydotsh/butter) v0.4.0+ in `$PATH`
 - A jj or butter repository (run `gojo` inside any directory containing `.jj` or
   `.butter`). Outside a repository, gojo offers to create one.
 
@@ -155,8 +155,7 @@ go build -o gojo .
 
 gojo uses butter when the nearest repository holds a `.butter` directory; a
 directory with both `.jj` and `.butter` opens as jj. The top bar shows
-`butter` in these repositories. gojo needs a butter whose `butter log` takes
-`--json`.
+`butter` in these repositories. gojo needs butter 0.4.0 or later.
 
 As with jj, the log leaves out the trunk's history (`main`, `master`, or
 `trunk` on a remote, or `trunk` under `[revisions]` in butter's config) and
